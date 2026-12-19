@@ -20,7 +20,7 @@ Multi-book Amazon + Goodreads ranking and review tracker written in Python, gene
 - **`dashboard_template.html`**: Per-book dashboard template (`{{DATA_PLACEHOLDER}}`). Supports both pre-aggregated payloads and raw envelopes; includes time-range controls, dynamic log/linear toggles, 7-day moving average, event annotations, combined sub-category chart, and timezone-aware scrape badges.
 - **`index_template.html`**: Multi-book overview template (`{{INDEX_DATA_PLACEHOLDER}}`) with summary cards, 90-day SVG sparklines, and cross-book comparison chart (calendar date or days since `pub_date`).
 - **`test_amazon.py`**: Unit + offline headless Chrome smoke tests.
-- **`scripts/`**: Historical one-shot migration/cleanup scripts (`migrate_history.py`, `clean_goodreads_data.py`).
+- **`scripts/`**: `run_with_exit_proxy.sh` (on-demand unprivileged userspace Tailscale exit-node proxy wrapper used by production cron) plus historical one-shot migration/cleanup scripts (`migrate_history.py`, `clean_goodreads_data.py`).
 - **`data/`** (gitignored): Per-book envelopes (`data/<slug>.json`), rotating JSONL log (`data/scrape_log.jsonl`), and `.scrape.lock`.
 
 ## Development Commands

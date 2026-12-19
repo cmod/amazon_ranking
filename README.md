@@ -75,9 +75,10 @@ Track Amazon Best Sellers Ranks, review counts, star ratings, prices, and Goodre
 ## Cron Deployment
 
 ```cron
-15 6 * * * cd /var/www/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/specialprojects.jp/public_html/amazon
+15 6 * * * cd /var/www/amazon_ranking && ./scripts/run_with_exit_proxy.sh --output-dir /var/www/specialprojects.jp/public_html/amazon
 ```
 
+- `scripts/run_with_exit_proxy.sh` spins up an unprivileged userspace `tailscaled` proxy (`127.0.0.1:1055`, state in `data/tailscale-proxy/`) routed through the `zaimokunas` Tailscale exit node (`100.82.160.38`) only for the duration of the scrape, leaving the server's routing table untouched.
 - Overlapping cron runs exit cleanly via `data/.scrape.lock`.
 - Removing a book from `books.json` removes it from `index.html` immediately without deleting its historical `data/{slug}.json`.
 
