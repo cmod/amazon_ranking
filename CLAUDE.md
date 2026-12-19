@@ -10,7 +10,8 @@ Multi-book Amazon + Goodreads ranking and review tracker written in Python, gene
 
 - **`amazon.py`**: Single-file scraper, persistence layer, payload builder, and CLI.
   - `load_books()`: Reads and validates `books.json` (`slug`, `display_name`, `amazon_url`, optional `goodreads_url`, `pub_date`, `events`).
-  - `fetch_with_retry_detail()` / `get_amazon_data()` / `get_goodreads_data()`: Reuses a `requests.Session()` (plus optional `curl_cffi` session for Goodreads if installed). Only HTTP 200 counts (Goodreads serves AWS WAF challenges as HTTP 202). Detects Amazon CAPTCHA pages and logs structured failure reasons.
+  - `get_amazon_data_serpapi()` / `parse_serpapi_amazon_response()`: Primary Amazon backend when `SERPAPI_API_KEY` is set (loaded from env or gitignored `.env` via `load_dotenv()`). Fetches `engine=amazon_product` JSON (ranks, review count, star rating, price).
+  - `fetch_with_retry_detail()` / `get_amazon_data()` / `get_goodreads_data()`: Direct HTTP fallback + Goodreads scraper; reuses a `requests.Session()` (plus optional `curl_cffi` session for Goodreads if installed). Only HTTP 200 counts (Goodreads serves AWS WAF challenges as HTTP 202). Detects Amazon CAPTCHA pages and logs structured failure reasons.
   - Extractors: `get_amazon_review_count()`, `get_amazon_star_rating()`, `get_amazon_price()`, `get_all_rankings()`, `get_goodreads_ratings_count()`, `get_goodreads_reviews_count()`, `get_goodreads_avg_rating()`.
   - Write-on-change persistence: `entry_signature()` + `_reference_entry_for_compare()` prevent both duplicate entries and Goodreads WAF flap noise. `load_envelope()` raises `ValueError` on corrupt JSON rather than wiping history. `write_atomic()` / `write_atomic_text()` write atomically with `0o644` permissions.
   - `scrape_lock()`: Non-blocking `fcntl.flock` on `data/.scrape.lock` prevents overlapping cron runs.

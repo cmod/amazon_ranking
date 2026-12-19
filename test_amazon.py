@@ -342,6 +342,67 @@ class TestDashboardPayload(unittest.TestCase):
         self.assertEqual(payload["daily_entries"][0]["goodreads_ratings_count"], "50")
 
 
+class TestSerpApiAdapter(unittest.TestCase):
+    def test_extract_asin_and_domain(self):
+        self.assertEqual(amazon.extract_asin("https://www.amazon.com/dp/0593732545"), "0593732545")
+        self.assertEqual(amazon.extract_asin("https://amazon.co.jp/gp/product/B012345678?foo=bar"), "B012345678")
+        self.assertIsNone(amazon.extract_asin("https://www.amazon.com/no-asin"))
+        self.assertEqual(amazon.extract_amazon_domain("https://www.amazon.com/dp/0593732545"), "amazon.com")
+        self.assertEqual(amazon.extract_amazon_domain("https://amazon.co.jp/dp/0593732545"), "amazon.co.jp")
+
+    def test_parse_serpapi_amazon_response_matches_historical_categories(self):
+        payload = {
+            "product_results": {
+                "reviews": 359,
+                "rating": 4.5,
+                "price": "$17.82",
+                "extracted_price": 17.82,
+            },
+            "product_details": {
+                "best_sellers_rank": [
+                    {"text": "#60,030 in Books (See Top 100 in Books)", "extracted_rank": 60030},
+                    {"text": "#27 in Photo Essays (Books)", "extracted_rank": 27},
+                    {"text": "#36 in General Japan Travel Guides", "extracted_rank": 36},
+                    {"text": "#52 in Emigrants & Immigrants Biographies", "extracted_rank": 52},
+                ],
+                "rating": 4.5,
+                "reviews": 359,
+            },
+        }
+        parsed = amazon.parse_serpapi_amazon_response(payload)
+        self.assertEqual(parsed["amazon_review_count"], "359")
+        self.assertEqual(parsed["amazon_star_rating"], "4.5")
+        self.assertEqual(parsed["amazon_price"], "17.82")
+        self.assertEqual(parsed["rankings"], [
+            {"rank": "60030", "category": "Books"},
+            {"rank": "27", "category": "Photo Essays"},
+            {"rank": "36", "category": "General Japan Travel Guides"},
+            {"rank": "52", "category": "Emigrants & Immigrants Biographies"},
+        ])
+
+    def test_parse_serpapi_error_payload(self):
+        parsed = amazon.parse_serpapi_amazon_response({"error": "Your account has run out of searches."})
+        self.assertIn("serpapi:", parsed["error"])
+
+    def test_serpapi_quota_429_does_not_retry(self):
+        sess = MagicMock()
+        sess.get.return_value = MagicMock(status_code=429)
+        res = amazon.get_amazon_data_serpapi("https://www.amazon.com/dp/0593732545", "k", session=sess)
+        self.assertEqual(res["error"], "serpapi-http-429")
+        self.assertEqual(sess.get.call_count, 1)
+
+    def test_load_dotenv_sets_missing_vars_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as td:
+            env_file = Path(td) / ".env"
+            env_file.write_text('# comment\nTEST_AMAZON_FOO="bar"\nTEST_AMAZON_EXIST=new\n', encoding="utf-8")
+            with patch.dict(os.environ, {"TEST_AMAZON_EXIST": "orig"}, clear=False):
+                os.environ.pop("TEST_AMAZON_FOO", None)
+                amazon.load_dotenv(env_file)
+                self.assertEqual(os.environ["TEST_AMAZON_FOO"], "bar")
+                self.assertEqual(os.environ["TEST_AMAZON_EXIST"], "orig")
+                os.environ.pop("TEST_AMAZON_FOO", None)
+
+
 class TestLoadBooksValidation(unittest.TestCase):
     """Validation is important because books.json is user-edited; a typo
     should fail loudly, not silently create an orphaned dashboard."""

@@ -27,6 +27,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent
 BOOKS_FILE = ROOT / "books.json"
+ENV_FILE = ROOT / ".env"
 DATA_DIR = ROOT / "data"
 LOG_FILE = DATA_DIR / "scrape_log.jsonl"
 LOCK_FILE = DATA_DIR / ".scrape.lock"
@@ -35,6 +36,8 @@ INDEX_TEMPLATE_FILE = ROOT / "index_template.html"
 
 SLUG_RE = re.compile(r"^[a-z0-9-]+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ASIN_RE = re.compile(r"/(?:dp|gp/product)/([A-Z0-9]{10})(?:[/?#]|$)", re.IGNORECASE)
+SERPAPI_ENDPOINT = "https://serpapi.com/search.json"
 INTER_BOOK_DELAY = 2.0       # seconds between books to avoid bot-detection bursts
 FETCH_ATTEMPTS = 2
 FETCH_BACKOFF = 2.0          # base for exponential backoff: 2s, 4s
@@ -148,6 +151,36 @@ def format_age(ts: str | None, now: datetime | None = None) -> str:
         return f"{hours}h ago"
     days = int(round(hours / 24))
     return f"{days}d ago"
+
+
+# ---------- Environment (.env) ----------
+
+def load_dotenv(path: Path | None = None) -> None:
+    """Load KEY=VALUE pairs from a local .env file without overriding existing env vars."""
+    env_path = path or ENV_FILE
+    if not env_path.exists():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key:
+            os.environ.setdefault(key, val)
+
+
+def extract_asin(url: str) -> str | None:
+    m = ASIN_RE.search(url or "")
+    return m.group(1).upper() if m else None
+
+
+def extract_amazon_domain(url: str) -> str:
+    m = re.match(r"^https?://(?:www\.)?([^/]+)", url or "", re.IGNORECASE)
+    return m.group(1).lower() if m else "amazon.com"
 
 
 # ---------- Books config ----------
@@ -290,6 +323,114 @@ def get_amazon_data(url: str, session=None) -> dict | None:
         "http_status": res.status_code,
     }
     return data
+
+
+def parse_serpapi_amazon_response(payload: dict) -> dict:
+    """Normalize a SerpApi `engine=amazon_product` JSON response."""
+    if not isinstance(payload, dict):
+        return {"error": "serpapi-invalid-json"}
+    if payload.get("error"):
+        return {"error": f"serpapi:{payload['error']}"}
+
+    pr = payload.get("product_results") or {}
+    pd = payload.get("product_details") or {}
+
+    raw_reviews = pr.get("reviews")
+    if raw_reviews is None:
+        raw_reviews = pd.get("reviews")
+    review_count = None
+    if raw_reviews is not None:
+        try:
+            review_count = str(int(str(raw_reviews).replace(",", "")))
+        except (TypeError, ValueError):
+            review_count = None
+
+    raw_rating = pr.get("rating")
+    if raw_rating is None:
+        raw_rating = pd.get("rating")
+    star_rating = None
+    if raw_rating is not None:
+        try:
+            val = float(raw_rating)
+            if 0.0 < val <= 5.0:
+                star_rating = f"{val:.1f}"
+        except (TypeError, ValueError):
+            star_rating = None
+
+    price = None
+    raw_price = pr.get("extracted_price")
+    if raw_price is not None:
+        try:
+            val = float(raw_price)
+            if val > 0:
+                price = f"{val:.2f}"
+        except (TypeError, ValueError):
+            price = None
+    elif isinstance(pr.get("price"), str):
+        m = re.search(r"\$\s*([\d,]+(?:\.\d{2})?)", pr["price"])
+        if m:
+            val = float(m.group(1).replace(",", ""))
+            if val > 0:
+                price = f"{val:.2f}"
+
+    raw_bsr = pd.get("best_sellers_rank") or pr.get("bestsellers_rank") or []
+    rankings = []
+    seen = set()
+    if isinstance(raw_bsr, list):
+        for item in raw_bsr:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text") or ""
+            parsed = _extract_rankings_from_text(text) if text else []
+            if not parsed and item.get("extracted_rank") is not None and item.get("link_text"):
+                cleaned = re.sub(r"\s*\([^)]*\)\s*$", "", str(item["link_text"]).strip()).strip()
+                if cleaned:
+                    parsed = [{"rank": str(int(item["extracted_rank"])), "category": cleaned}]
+            for r in parsed:
+                if r["category"] not in seen:
+                    seen.add(r["category"])
+                    rankings.append(r)
+
+    return {
+        "amazon_review_count": review_count,
+        "amazon_star_rating": star_rating,
+        "amazon_price": price,
+        "rankings": rankings,
+        "http_status": 200,
+    }
+
+
+def get_amazon_data_serpapi(url: str, api_key: str, session=None) -> dict:
+    asin = extract_asin(url)
+    if not asin:
+        return {"error": "serpapi-missing-asin"}
+    params = {
+        "engine": "amazon_product",
+        "asin": asin,
+        "amazon_domain": extract_amazon_domain(url),
+        "api_key": api_key,
+    }
+    getter = session.get if session is not None else requests.get
+    last_err = "serpapi-fetch"
+    last_status = None
+    for i in range(FETCH_ATTEMPTS):
+        try:
+            r = getter(SERPAPI_ENDPOINT, params=params, timeout=45)
+            last_status = r.status_code
+            if r.status_code in (401, 403, 429):
+                return {"error": f"serpapi-http-{r.status_code}", "http_status": r.status_code}
+            if r.status_code == 200:
+                data = parse_serpapi_amazon_response(r.json())
+                data.setdefault("http_status", 200)
+                return data
+            last_err = f"serpapi-http-{r.status_code}"
+        except requests.Timeout:
+            last_err = "serpapi-timeout"
+        except Exception as e:
+            last_err = f"serpapi-error:{type(e).__name__}"
+        if i < FETCH_ATTEMPTS - 1:
+            time.sleep(FETCH_BACKOFF * (2 ** i))
+    return {"error": last_err, "http_status": last_status}
 
 
 def get_goodreads_data(url: str, session=None) -> dict | None:
@@ -623,6 +764,7 @@ def scrape_book(
     *,
     session=None,
     gr_session=None,
+    serpapi_key: str | None = None,
     alert_webhook: str | None = None,
     alert_threshold: int = DEFAULT_ALERT_THRESHOLD,
 ) -> None:
@@ -637,7 +779,12 @@ def scrape_book(
 
     data_path = DATA_DIR / f"{slug}.json"
 
-    amazon_data = get_amazon_data(book["amazon_url"], session=session) if session is not None else get_amazon_data(book["amazon_url"])
+    if serpapi_key:
+        amazon_source = "serpapi"
+        amazon_data = get_amazon_data_serpapi(book["amazon_url"], serpapi_key, session=session)
+    else:
+        amazon_source = "direct"
+        amazon_data = get_amazon_data(book["amazon_url"], session=session) if session is not None else get_amazon_data(book["amazon_url"])
     az_error = None
     az_status = None
     if amazon_data is None:
@@ -657,6 +804,7 @@ def scrape_book(
         write_atomic(data_path, envelope)
         log.info("scrape", extra={"extra_fields": {
             "slug": slug, "status": "failed", "reason": az_error,
+            "source": amazon_source,
             "http_status": az_status, "consecutive_failures": failures,
         }})
         print(f"[{slug}] failed: {az_error} (streak={failures})")
@@ -756,6 +904,7 @@ def scrape_book(
     log.info("scrape", extra={"extra_fields": {
         "slug": slug, "status": "success", "wrote_entry": wrote_entry,
         "reason": "appended" if wrote_entry else "no-change",
+        "source": amazon_source,
         "goodreads": "yes" if gr_fetched else ("n/a" if not has_goodreads else "failed"),
         "goodreads_error": gr_error,
         "goodreads_http_status": gr_http_status,
@@ -1088,6 +1237,8 @@ def print_status_table(books: list[dict]) -> int:
 # ---------- Main ----------
 
 def main() -> int:
+    load_dotenv()
+
     parser = argparse.ArgumentParser(description="Amazon Book Ranking Tracker")
     parser.add_argument("--output-dir", "-o", default=".",
                         help="Output directory for dashboards (default: current directory)")
@@ -1097,6 +1248,8 @@ def main() -> int:
                         help="Limit scraping/rendering to specific book slug(s) (repeatable)")
     parser.add_argument("--status", action="store_true",
                         help="Print health and latest metrics for all configured books and exit")
+    parser.add_argument("--serpapi-key", default=os.environ.get("SERPAPI_API_KEY"),
+                        help="SerpApi API key for Amazon product data (defaults to SERPAPI_API_KEY env/.env)")
     parser.add_argument("--alert-webhook", default=os.environ.get("ALERT_WEBHOOK_URL"),
                         help="Webhook URL to POST when a book reaches --alert-threshold consecutive failures")
     parser.add_argument("--alert-threshold", type=int, default=DEFAULT_ALERT_THRESHOLD,
@@ -1136,6 +1289,7 @@ def main() -> int:
                             log,
                             session=session,
                             gr_session=gr_session,
+                            serpapi_key=args.serpapi_key,
                             alert_webhook=args.alert_webhook,
                             alert_threshold=args.alert_threshold,
                         )

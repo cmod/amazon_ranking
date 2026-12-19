@@ -69,10 +69,13 @@ Track Amazon Best Sellers Ranks, review counts, star ratings, prices, and Goodre
 | `--skip-scrape` | Skip HTTP requests; regenerate dashboards from existing `data/*.json` |
 | `--book SLUG` | Limit scraping & per-book rendering to specific slug(s) (repeatable) |
 | `--status` | Print a status table (health, scrape age, GR age, Books rank, reviews, entry count) and exit |
+| `--serpapi-key KEY` | Use SerpApi (`engine=amazon_product`) for Amazon data. Automatically reads `SERPAPI_API_KEY` from env or gitignored `.env` |
 | `--alert-webhook URL` | POST JSON alert when a book hits `--alert-threshold` consecutive Amazon failures (and on recovery). Also reads `ALERT_WEBHOOK_URL` env var |
 | `--alert-threshold N` | Consecutive Amazon failures before firing alert (default: `4`) |
 
 ## Cron Deployment
+
+Put `SERPAPI_API_KEY=...` in a gitignored `.env` file (`chmod 600 .env`) so Amazon data is fetched cleanly via SerpApi's `amazon_product` endpoint (5 books × 1/day = 150/250 free calls/month).
 
 ```cron
 15 6 * * * cd /var/www/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/specialprojects.jp/public_html/amazon

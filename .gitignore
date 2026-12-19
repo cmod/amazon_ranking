@@ -3,3 +3,4 @@ venv
 .claude
 index.html
 __pycache__
+.env
