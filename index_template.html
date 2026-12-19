@@ -394,7 +394,7 @@
                     const dt = parseTimestamp(book.last_successful_scrape);
                     if (dt) {
                         const hrs = (Date.now() - dt.getTime()) / 3600000;
-                        cls = hrs > 6 ? 'stale' : (hrs > 2 ? 'warn' : 'ok');
+                        cls = hrs > 36 ? 'stale' : (hrs > 26 ? 'warn' : 'ok');
                         pillText = formatRelative(dt);
                     }
                 }

@@ -5,7 +5,7 @@ Track Amazon Best Sellers Ranks, review counts, star ratings, prices, and Goodre
 ## Features
 
 - **Multi-Book Support**: Configure any number of books in `books.json` — no code edits required.
-- **Write-on-Change History**: Runs on a 15-minute cron cadence while only appending entries when rankings, review counts, ratings, or prices actually change.
+- **Write-on-Change History**: Runs on a daily cron cadence while only appending entries when rankings, review counts, ratings, or prices actually change.
 - **Amazon + Goodreads Metrics**: Captures overall `Books` rank, all sub-category rankings, Amazon review count, star rating, price, plus optional Goodreads ratings count, reviews count, and average rating.
 - **Interactive Per-Book Dashboards**:
   - Time-range switcher (`30D`, `90D`, `1Y`, `All`) on a calendar-continuous X-axis.
@@ -75,7 +75,7 @@ Track Amazon Best Sellers Ranks, review counts, star ratings, prices, and Goodre
 ## Cron Deployment
 
 ```cron
-*/15 * * * * cd /var/www/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/specialprojects.jp/public_html/amazon
+15 6 * * * cd /var/www/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/specialprojects.jp/public_html/amazon
 ```
 
 - Overlapping cron runs exit cleanly via `data/.scrape.lock`.

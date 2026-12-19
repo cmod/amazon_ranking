@@ -478,8 +478,8 @@
             const ageHours = (Date.now() - date.getTime()) / 3600000;
 
             let cls = 'ok', prefix = '';
-            if (ageHours > 6) { cls = 'stale'; prefix = '\u26a0 '; }
-            else if (ageHours > 2) { cls = 'warn'; }
+            if (ageHours > 36) { cls = 'stale'; prefix = '\u26a0 '; }
+            else if (ageHours > 26) { cls = 'warn'; }
 
             el.classList.add(cls);
             el.appendChild(document.createTextNode(`${prefix}Last checked: ${formatRelative(date)}`));
@@ -495,7 +495,7 @@
                 el.appendChild(details);
             }
 
-            // Warn if Goodreads is configured and lagging > 24h behind Amazon
+            // Warn if Goodreads is configured and lagging > 48h behind Amazon
             const grBadge = document.getElementById('grFreshnessBadge');
             if (grBadge && historyData.goodreads_url) {
                 const lastGr = historyData.last_goodreads_scrape;
@@ -504,7 +504,7 @@
                     grBadge.textContent = 'Goodreads: no successful fetch yet';
                 } else {
                     const grDate = parseTimestamp(lastGr);
-                    if (grDate && (date.getTime() - grDate.getTime()) > 24 * 3600 * 1000) {
+                    if (grDate && (date.getTime() - grDate.getTime()) > 48 * 3600 * 1000) {
                         grBadge.style.display = 'inline-block';
                         grBadge.textContent = `Goodreads data from ${formatRelative(grDate)}`;
                     }

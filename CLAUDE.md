@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Project Overview
 
-Multi-book Amazon + Goodreads ranking and review tracker written in Python, generating static HTML dashboards with Chart.js. Runs on a 15-minute cron job in production (`45.55.137.82:/var/www/amazon_ranking`, outputting static HTML to `/var/www/specialprojects.jp/public_html/amazon`).
+Multi-book Amazon + Goodreads ranking and review tracker written in Python, generating static HTML dashboards with Chart.js. Runs on a daily cron job (`15 6 * * *` JST) in production (`45.55.137.82:/var/www/amazon_ranking`, outputting static HTML to `/var/www/specialprojects.jp/public_html/amazon`).
 
 ## Architecture
 
