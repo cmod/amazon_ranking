@@ -1,150 +1,107 @@
-# Amazon Book Ranking Tracker
+# Amazon & Goodreads Book Ranking Tracker
 
-Track your Amazon book sales rankings and review metrics over time with interactive visualizations.
+Track Amazon Best Sellers Ranks, review counts, star ratings, prices, and Goodreads ratings/reviews across multiple books, generating lightweight static dashboards with Chart.js.
 
 ## Features
 
-- **Multi-Category Tracking**: Captures overall Books ranking plus all sub-category rankings
-- **Review Count Monitoring**: Tracks review growth over time
-- **Interactive Dashboard**: Individual charts for each category (colorblind-friendly)
-- **Template-Based**: Easy to customize dashboard appearance
+- **Multi-Book Support**: Configure any number of books in `books.json` — no code edits required.
+- **Write-on-Change History**: Runs on a 15-minute cron cadence while only appending entries when rankings, review counts, ratings, or prices actually change.
+- **Amazon + Goodreads Metrics**: Captures overall `Books` rank, all sub-category rankings, Amazon review count, star rating, price, plus optional Goodreads ratings count, reviews count, and average rating.
+- **Interactive Per-Book Dashboards**:
+  - Time-range switcher (`30D`, `90D`, `1Y`, `All`) on a calendar-continuous X-axis.
+  - Inverted ranking axes (higher = better) with dynamic log/linear scaling and per-chart scale toggles.
+  - 7-day moving average overlays, combined sub-category chart, and optional milestone event annotations.
+  - Exact all-time best rankings (computed across all intraday scrapes) and 7d/30d trend deltas.
+  - Colorblind-safe Okabe-Ito palette and timezone-aware scrape health badges.
+- **Top-Level Overview Page (`index.html`)**: Summary cards for every book with health dots, current/best rank, deltas, 90-day SVG sparklines, and a cross-book comparison chart (alignable by calendar date or days since `pub_date`).
+- **Operational Safety**: Non-blocking `flock` cron overlap protection, atomic `0644` file writes, corrupt-JSON safeguards, rotating JSONL scrape logs (`data/scrape_log.jsonl`), CAPTCHA / AWS WAF diagnostics, and optional webhook alerts.
 
 ## Quick Start
 
 1. **Install Dependencies**
    ```bash
-   pip install -r requirements.txt
+   python3 -m venv venv
+   ./venv/bin/pip install -r requirements.txt
    ```
+   *(Optional)* If Goodreads serves AWS WAF challenges (`HTTP 202`) to `requests`, install `curl_cffi` (`./venv/bin/pip install curl_cffi`); `amazon.py` will automatically use it for Goodreads requests when present.
 
-2. **Configure Your Book**
-   - Edit `amazon.py` and update the `URL` variable with your book's Amazon page
-   - Currently set to: `https://www.amazon.com/dp/0593732545`
+2. **Configure Books (`books.json`)**
+   ```json
+   {
+     "books": [
+       {
+         "slug": "tbot",
+         "display_name": "Things Become Other Things",
+         "amazon_url": "https://www.amazon.com/dp/0593732545",
+         "goodreads_url": "https://www.goodreads.com/book/show/217245583",
+         "pub_date": "2025-06-10",
+         "events": [
+           { "date": "2025-06-10", "label": "Pub day" }
+         ]
+       }
+     ]
+   }
+   ```
+   - `slug` (required): lowercase `^[a-z0-9-]+$`, used for `data/{slug}.json` and `{output_dir}/{slug}/index.html`. Treat slugs as immutable once created.
+   - `display_name` & `amazon_url` (required).
+   - `goodreads_url`, `pub_date` (`YYYY-MM-DD`), and `events` (`[{date, label}]`) are all optional.
 
 3. **Run the Tracker**
    ```bash
-   # Default - creates index.html in current directory
-   python amazon.py
-   
-   # Or specify custom output directory
-   python amazon.py --output-dir /path/to/web/root
-   python amazon.py -o ./public
+   # Scrape all books and generate dashboards into ./public
+   ./venv/bin/python amazon.py --output-dir ./public
+
+   # Regenerate dashboards from existing data without scraping
+   ./venv/bin/python amazon.py --skip-scrape --output-dir ./public
+
+   # Scrape/render a single book
+   ./venv/bin/python amazon.py --book tbot --output-dir ./public
+
+   # Print terminal health & metrics summary for all books
+   ./venv/bin/python amazon.py --status
    ```
 
-4. **View Dashboard**
-   - Open `index.html` in your browser
-   - Data is stored in the `data/` directory
+## CLI Options
+
+| Flag | Description |
+|---|---|
+| `-o`, `--output-dir DIR` | Output directory for `index.html` and `{slug}/index.html` (default: `.`) |
+| `--skip-scrape` | Skip HTTP requests; regenerate dashboards from existing `data/*.json` |
+| `--book SLUG` | Limit scraping & per-book rendering to specific slug(s) (repeatable) |
+| `--status` | Print a status table (health, scrape age, GR age, Books rank, reviews, entry count) and exit |
+| `--alert-webhook URL` | POST JSON alert when a book hits `--alert-threshold` consecutive Amazon failures (and on recovery). Also reads `ALERT_WEBHOOK_URL` env var |
+| `--alert-threshold N` | Consecutive Amazon failures before firing alert (default: `4`) |
+
+## Cron Deployment
+
+```cron
+*/15 * * * * cd /var/www/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/specialprojects.jp/public_html/amazon
+```
+
+- Overlapping cron runs exit cleanly via `data/.scrape.lock`.
+- Removing a book from `books.json` removes it from `index.html` immediately without deleting its historical `data/{slug}.json`.
+
+## Testing
+
+```bash
+./venv/bin/python -m unittest test_amazon.py -v
+```
+
+Includes HTML extraction tests, signature & Goodreads-flap tests, persistence/lock/XSS safety tests, and offline headless Chrome smoke tests for both `dashboard_template.html` and `index_template.html`.
 
 ## File Structure
 
 ```
 amazon_ranking/
-├── amazon.py                    # Main scraper script
-├── dashboard_template.html      # HTML template for dashboard
-├── index.html                   # Generated interactive dashboard
-├── requirements.txt             # Python dependencies
-├── data/                        # Data storage directory
-│   └── amazon_history.json     # JSON data for dashboard
-└── CLAUDE.md                   # Development documentation
+├── amazon.py                 # Scraper, persistence, payload builder, CLI
+├── books.json                # Book configuration
+├── dashboard_template.html   # Per-book interactive dashboard template
+├── index_template.html       # Top-level multi-book overview template
+├── test_amazon.py            # Unit + headless Chrome smoke tests
+├── requirements.txt          # Python dependencies
+├── scripts/                  # Historical one-shot migration/cleanup scripts
+└── data/                     # Runtime data (gitignored)
+    ├── <slug>.json           # Per-book canonical history envelope
+    ├── scrape_log.jsonl      # Rotating structured scrape log
+    └── .scrape.lock          # Cron overlap lockfile
 ```
-
-## Server Deployment
-
-### Option 1: Simple Python Server
-```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Run scraper (creates data/ directory automatically)
-python amazon.py
-
-# Serve dashboard (optional)
-python -m http.server 8000
-# Access at http://localhost:8000
-```
-
-### Option 2: Cron Job for Regular Updates
-
-**Option A: Using system Python (after pip install -r requirements.txt)**
-```bash
-# Add to crontab for every 6 hours
-0 */6 * * * cd /path/to/amazon_ranking && /usr/bin/python3 amazon.py
-
-# Or with custom output directory (e.g., web server root)
-0 */6 * * * cd /path/to/amazon_ranking && /usr/bin/python3 amazon.py --output-dir /var/www/html
-```
-
-**Option B: Using virtual environment**
-```bash
-# Add to crontab - activate venv first
-0 */6 * * * cd /path/to/amazon_ranking && source venv/bin/activate && python amazon.py -o /var/www/html
-
-# Or use direct path to venv python
-0 */6 * * * cd /path/to/amazon_ranking && ./venv/bin/python amazon.py --output-dir /var/www/html
-```
-
-**To edit crontab:**
-```bash
-crontab -e
-```
-
-### Option 3: Web Server (nginx/Apache)
-- Place files in web root directory
-- Set up cron job to run `python amazon.py` regularly
-- Serve `index.html` as static file
-
-## Data Outputs
-
-- **`data/amazon_history.json`**: Structured data for dashboard
-- **`index.html`**: Interactive dashboard with Chart.js visualizations
-
-## Customization
-
-### Dashboard Appearance
-Edit `dashboard_template.html` to customize:
-- Colors and styling (CSS)
-- Chart configurations
-- Layout and design
-
-### Target Book
-Update the `URL` constant in `amazon.py`:
-```python
-URL = "https://www.amazon.com/dp/YOUR_BOOK_ID"
-```
-
-## Command Line Options
-
-```bash
-# Show help
-python amazon.py --help
-
-# Specify output directory for index.html
-python amazon.py --output-dir /path/to/directory
-python amazon.py -o ./public
-
-# Examples:
-python amazon.py -o /var/www/html        # Web server root
-python amazon.py -o ~/Desktop/dashboard  # Desktop folder
-python amazon.py -o ./build              # Build directory
-```
-
-## Dependencies
-
-- **requests**: HTTP requests to Amazon
-- **beautifulsoup4**: HTML parsing and data extraction
-- **Chart.js**: Interactive charts (loaded via CDN)
-
-## Troubleshooting
-
-- **No rankings found**: Amazon may have changed their HTML structure
-- **Bot detection**: The script uses browser-like headers to avoid detection
-- **Missing data**: Ensure the Amazon URL is correct and accessible
-
-## Current Example Data
-
-The tracker currently monitors these categories:
-- Overall Books ranking (e.g., #17031 in Books)
-- General Japan Travel Guides (e.g., #4)
-- Traveler & Explorer Biographies (e.g., #63)
-- Memoirs (e.g., #315)
-- Review count tracking (e.g., 37 reviews)
-

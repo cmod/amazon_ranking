@@ -4,144 +4,378 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Amazon Book Ranking History</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <style>
+        :root {
+            --bg: #f6f7f9;
+            --surface: #ffffff;
+            --surface-alt: #f8f9fb;
+            --border: #e5e7eb;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --accent: #0072B2;
+            --up: #15803d;
+            --up-bg: #dcfce7;
+            --down: #b91c1c;
+            --down-bg: #fee2e2;
+        }
+        * { box-sizing: border-box; }
         body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-            background-color: #f5f5f5;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px 14px 48px;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.45;
         }
         .container {
-            max-width: 800px;
+            max-width: 960px;
             margin: 0 auto;
-            background-color: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            background-color: var(--surface);
+            padding: 24px 28px 32px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
         }
-        .chart-container {
-            margin: 80px 0;
-            height: 400px;
-            position: relative;
+        .top-nav {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            font-size: 0.9rem;
         }
-        h1, h2 {
-            color: #333;
-            text-align: center;
+        .top-nav a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .top-nav a:hover { text-decoration: underline; }
+        .ext-links {
+            display: flex;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        h1 {
+            margin: 0 0 10px;
+            font-size: 1.75rem;
+            color: var(--text);
+            letter-spacing: -0.01em;
+        }
+        h2 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: var(--text);
+            font-weight: 600;
+        }
+        h3 {
+            margin: 22px 0 10px;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .badges-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .scrape-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border: 1px solid transparent;
+        }
+        .scrape-badge.ok      { color: #166534; background: #ecfdf5; border-color: #86efac; }
+        .scrape-badge.warn    { color: #854d0e; background: #fefce8; border-color: #fde047; }
+        .scrape-badge.stale   { color: #991b1b; background: #fef2f2; border-color: #fca5a5; }
+        .scrape-badge.pending { color: #4b5563; background: #f3f4f6; border-color: #d1d5db; }
+        .scrape-badge details { display: inline-block; margin-left: 4px; }
+        .scrape-badge details summary { cursor: pointer; font-weight: 600; }
+        .scrape-badge details pre {
+            background: rgba(0, 0, 0, 0.06);
+            padding: 0.45rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            white-space: pre-wrap;
+            margin: 0.3rem 0 0;
+        }
+        .gr-freshness {
+            font-size: 0.8rem;
+            color: #854d0e;
+            background: #fefce8;
+            border: 1px solid #fde68a;
+            padding: 3px 9px;
+            border-radius: 999px;
+            display: none;
+        }
+        .stats-section.hidden,
+        .chart-card.hidden {
+            display: none;
         }
         .stats {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin: 20px 0;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
         }
         .stat-card {
-            background: #f8f9fa;
-            padding: 10px;
-            border-radius: 3px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            padding: 12px 14px;
+            border-radius: 8px;
             text-align: center;
         }
         .stat-value {
-            font-size: 24px;
-            font-weight: bold;
-            color: #007bff;
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+            line-height: 1.2;
         }
+        .stat-delta {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        .stat-delta.up   { color: var(--up); background: var(--up-bg); }
+        .stat-delta.down { color: var(--down); background: var(--down-bg); }
+        .stat-delta.flat { color: var(--muted); background: #eef0f3; }
         .stat-label {
-            color: #666;
+            color: var(--muted);
+            font-size: 0.85rem;
             margin-top: 5px;
+        }
+        .stat-sub {
+            display: block;
+            font-size: 0.75rem;
+            color: #9ca3af;
+            margin-top: 2px;
+        }
+        .controls-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin: 28px 0 18px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border);
+        }
+        .controls-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .range-group {
+            display: inline-flex;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 3px;
+            gap: 3px;
+        }
+        .range-btn {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .range-btn:hover { color: var(--text); }
+        .range-btn.active {
+            background: var(--surface);
+            color: var(--accent);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        .chart-card {
+            margin: 22px 0 32px;
+            padding: 16px 18px 18px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+        }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .scale-toggle {
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            background: var(--surface-alt);
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .scale-toggle:hover { color: var(--text); border-color: #cbd5e1; }
+        .canvas-wrap {
+            position: relative;
+            height: 340px;
+            width: 100%;
         }
         .last-updated {
             text-align: center;
-            color: #666;
-            font-style: italic;
-            margin-top: 20px;
+            color: var(--muted);
+            font-size: 0.85rem;
+            margin-top: 24px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
         }
-        .scrape-badge {
-            display: inline-block;
-            padding: 6px 12px;
-            margin: 0 0 16px;
-            border-radius: 4px;
-            font-size: 0.9rem;
-            border: 1px solid transparent;
-        }
-        .scrape-badge.ok      { color: #1e5c2f; background: #e8f5e9; border-color: #2e8b3f; }
-        .scrape-badge.warn    { color: #7a5000; background: #fff8e1; border-color: #c08a20; }
-        .scrape-badge.stale   { color: #8a1a1a; background: #fdecea; border-color: #c03838; }
-        .scrape-badge.pending { color: #555;    background: #eee;    border-color: #bbb;    }
-        .scrape-badge details { display: inline-block; margin-left: 0.5rem; }
-        .scrape-badge details pre {
-            background: rgba(0,0,0,0.06);
-            padding: 0.5rem;
-            border-radius: 3px;
-            font-size: 0.8rem;
-            white-space: pre-wrap;
-            margin: 0.25rem 0 0;
+        @media (max-width: 600px) {
+            body { padding: 10px 8px 32px; }
+            .container { padding: 16px 14px 22px; }
+            h1 { font-size: 1.4rem; }
+            .canvas-wrap { height: 270px; }
+            .stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
         }
     </style>
 </head>
 <body>
     <div class="container">
+        <nav class="top-nav">
+            <a href="../">&larr; All Tracked Books</a>
+            <div class="ext-links" id="externalLinks"></div>
+        </nav>
+
         <h1 id="pageTitle">Amazon Book Ranking History</h1>
-        <div id="scrapeBadge" class="scrape-badge pending">Pending first scrape</div>
+        <div class="badges-row">
+            <div id="scrapeBadge" class="scrape-badge pending">Pending first scrape</div>
+            <div id="grFreshnessBadge" class="gr-freshness"></div>
+        </div>
 
-        <div class="stats-section">
+        <div class="stats-section" id="amazonStatsSection">
             <h3>Amazon Metrics</h3>
-            <div class="stats" id="amazonStats">
-                <!-- Amazon stats will be populated by JavaScript -->
-            </div>
+            <div class="stats" id="amazonStats"></div>
         </div>
-        
-        <div class="stats-section">
+
+        <div class="stats-section" id="goodreadsStatsSection">
             <h3>Goodreads Metrics</h3>
-            <div class="stats" id="goodreadsStats">
-                <!-- Goodreads stats will be populated by JavaScript -->
-            </div>
+            <div class="stats" id="goodreadsStats"></div>
         </div>
-        
-        <div class="stats-section">
+
+        <div class="stats-section" id="rankingStatsSection">
             <h3>Current Amazon Rankings</h3>
-            <div class="stats" id="rankingStats">
-                <!-- Ranking stats will be populated by JavaScript -->
+            <div class="stats" id="rankingStats"></div>
+        </div>
+
+        <div class="stats-section" id="bestRankingStatsSection">
+            <h3>Best All-Time Amazon Rankings</h3>
+            <div class="stats" id="bestRankingStats"></div>
+        </div>
+
+        <div class="controls-bar">
+            <span class="controls-title">Charts</span>
+            <div class="range-group" id="rangeControls" role="group" aria-label="Time range">
+                <button type="button" class="range-btn" data-range="30">30D</button>
+                <button type="button" class="range-btn" data-range="90">90D</button>
+                <button type="button" class="range-btn" data-range="365">1Y</button>
+                <button type="button" class="range-btn active" data-range="all">All</button>
             </div>
         </div>
 
-        <div class="stats-section">
-            <h3>Best All-Time Amazon Rankings</h3>
-            <div class="stats" id="bestRankingStats">
-                <!-- Best ranking stats will be populated by JavaScript -->
+        <div class="chart-card" id="reviewChartCard">
+            <div class="chart-header">
+                <h2>Amazon Review Count Over Time</h2>
             </div>
+            <div class="canvas-wrap"><canvas id="reviewChart"></canvas></div>
         </div>
-        
-        <div class="chart-container">
-            <h2>Amazon Review Count Over Time</h2>
-            <canvas id="reviewChart"></canvas>
+
+        <div id="categoryCharts"></div>
+
+        <div class="chart-card" id="goodreadsChartCard">
+            <div class="chart-header">
+                <h2>Goodreads Metrics Over Time</h2>
+            </div>
+            <div class="canvas-wrap"><canvas id="goodreadsChart"></canvas></div>
         </div>
-        
-        <div id="categoryCharts">
-            <!-- Category charts will be populated by JavaScript -->
-        </div>
-        
-        <div class="chart-container">
-            <h2>Goodreads Metrics Over Time</h2>
-            <canvas id="goodreadsChart"></canvas>
-        </div>
-        
-        <div class="last-updated" id="lastUpdated">
-            <!-- Last updated time will be populated by JavaScript -->
-        </div>
+
+        <div class="last-updated" id="lastUpdated"></div>
     </div>
 
     <script>
-        // Embedded data - will be replaced by Python
+        // Embedded data - replaced by Python
         const historyData = {{DATA_PLACEHOLDER}};
 
-        // Display name + badge: derived from the envelope's top-level fields.
-        function applyBookIdentity() {
-            const name = historyData.display_name;
-            if (name) {
-                document.title = name;
-                const h1 = document.getElementById('pageTitle');
-                if (h1) h1.textContent = name;
+        // Okabe-Ito-inspired colorblind-safe palette
+        const PALETTE = [
+            '#0072B2', '#D55E00', '#009E73', '#CC79A7',
+            '#E69F00', '#56B4E9', '#332288', '#882255'
+        ];
+
+        const activeCharts = [];
+        const scaleOverrides = {};  // category -> 'logarithmic' | 'linear'
+        let currentRange = 'all';
+        let normalizedState = null;
+
+        // ---------- Safe helpers ----------
+
+        function parseTimestamp(ts) {
+            if (!ts || typeof ts !== 'string') return null;
+            let s = ts.trim();
+            if (s.includes(' ') && !s.includes('T')) {
+                s = s.replace(' ', 'T');
             }
+            const d = new Date(s);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+
+        function dateKeyFromTs(ts) {
+            if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ts)) {
+                return ts.slice(0, 10);
+            }
+            const d = parseTimestamp(ts);
+            if (!d) return null;
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function parseDateKeyUTC(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            return new Date(Date.UTC(y, m - 1, d));
+        }
+
+        function formatDateKeyShort(key) {
+            const d = parseDateKeyUTC(key);
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC' });
+        }
+
+        function formatDateKeyTooltip(key) {
+            const d = parseDateKeyUTC(key);
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+        }
+
+        function formatDateTime(date) {
+            if (!date) return '';
+            return date.toLocaleString('en-US', {
+                month: 'short', day: 'numeric', year: 'numeric',
+                hour: 'numeric', minute: '2-digit', hour12: true
+            });
         }
 
         function formatRelative(date) {
@@ -155,10 +389,76 @@
             return `${days}d ago`;
         }
 
+        function fmtInt(n) {
+            const num = Number(n);
+            return Number.isFinite(num) ? Math.round(num).toLocaleString('en-US') : String(n);
+        }
+
+        function makeStatCard({ value, label, sub = null, delta = null }) {
+            const card = document.createElement('div');
+            card.className = 'stat-card';
+
+            const valEl = document.createElement('div');
+            valEl.className = 'stat-value';
+            valEl.textContent = value;
+            card.appendChild(valEl);
+
+            if (delta && delta.text) {
+                const dEl = document.createElement('div');
+                dEl.className = `stat-delta ${delta.cls || 'flat'}`;
+                dEl.textContent = delta.text;
+                card.appendChild(dEl);
+            }
+
+            const lblEl = document.createElement('div');
+            lblEl.className = 'stat-label';
+            lblEl.textContent = label;
+            if (sub) {
+                const subEl = document.createElement('span');
+                subEl.className = 'stat-sub';
+                subEl.textContent = sub;
+                lblEl.appendChild(subEl);
+            }
+            card.appendChild(lblEl);
+            return card;
+        }
+
+        // ---------- Identity & Badges ----------
+
+        function applyBookIdentity() {
+            const name = historyData.display_name;
+            if (name) {
+                document.title = name;
+                const h1 = document.getElementById('pageTitle');
+                if (h1) h1.textContent = name;
+            }
+            const ext = document.getElementById('externalLinks');
+            if (ext) {
+                ext.textContent = '';
+                if (historyData.amazon_url) {
+                    const a = document.createElement('a');
+                    a.href = historyData.amazon_url;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.textContent = 'Amazon \u2197';
+                    ext.appendChild(a);
+                }
+                if (historyData.goodreads_url) {
+                    const a = document.createElement('a');
+                    a.href = historyData.goodreads_url;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.textContent = 'Goodreads \u2197';
+                    ext.appendChild(a);
+                }
+            }
+        }
+
         function renderBadge() {
             const el = document.getElementById('scrapeBadge');
             if (!el) return;
             el.classList.remove('ok', 'warn', 'stale', 'pending');
+            el.textContent = '';
 
             const lastOk = historyData.last_successful_scrape;
             const lastErr = historyData.last_error;
@@ -169,197 +469,404 @@
                 return;
             }
 
-            const date = new Date(lastOk.replace(' ', 'T'));
+            const date = parseTimestamp(lastOk);
+            if (!date) {
+                el.classList.add('pending');
+                el.textContent = `Last checked: ${lastOk}`;
+                return;
+            }
             const ageHours = (Date.now() - date.getTime()) / 3600000;
 
             let cls = 'ok', prefix = '';
-            if (ageHours > 6) { cls = 'stale'; prefix = '⚠ '; }
+            if (ageHours > 6) { cls = 'stale'; prefix = '\u26a0 '; }
             else if (ageHours > 2) { cls = 'warn'; }
 
             el.classList.add(cls);
-            el.textContent = `${prefix}Last updated: ${formatRelative(date)}`;
+            el.appendChild(document.createTextNode(`${prefix}Last checked: ${formatRelative(date)}`));
 
             if (lastErr) {
                 const details = document.createElement('details');
-                details.innerHTML = `<summary>error</summary><pre>${lastErr}</pre>`;
+                const summary = document.createElement('summary');
+                summary.textContent = 'error';
+                const pre = document.createElement('pre');
+                pre.textContent = String(lastErr);
+                details.appendChild(summary);
+                details.appendChild(pre);
                 el.appendChild(details);
+            }
+
+            // Warn if Goodreads is configured and lagging > 24h behind Amazon
+            const grBadge = document.getElementById('grFreshnessBadge');
+            if (grBadge && historyData.goodreads_url) {
+                const lastGr = historyData.last_goodreads_scrape;
+                if (!lastGr) {
+                    grBadge.style.display = 'inline-block';
+                    grBadge.textContent = 'Goodreads: no successful fetch yet';
+                } else {
+                    const grDate = parseTimestamp(lastGr);
+                    if (grDate && (date.getTime() - grDate.getTime()) > 24 * 3600 * 1000) {
+                        grBadge.style.display = 'inline-block';
+                        grBadge.textContent = `Goodreads data from ${formatRelative(grDate)}`;
+                    }
+                }
             }
         }
 
-        // 7-day moving average (time-windowed). Skips null values in window.
-        function movingAverage(values, timestamps, windowDays = 7) {
-            const msWindow = windowDays * 24 * 3600 * 1000;
+        // ---------- Data normalization (handles both pre-aggregated and raw envelopes) ----------
+
+        function aggregateRawByDay(rawEntries) {
+            const groups = new Map();
+            rawEntries.forEach(entry => {
+                const rc = entry.amazon_review_count;
+                if (rc === null || rc === undefined || rc === '') return;
+                const key = dateKeyFromTs(entry.timestamp);
+                if (!key) return;
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(entry);
+            });
+            const daily = [];
+            Array.from(groups.keys()).sort().forEach(key => {
+                const dayEntries = groups.get(key).slice().sort((a, b) =>
+                    String(a.timestamp).localeCompare(String(b.timestamp))
+                );
+                const winner = Object.assign({}, dayEntries[dayEntries.length - 1]);
+                for (const field of [
+                    'goodreads_ratings_count', 'goodreads_reviews_count', 'goodreads_avg_rating',
+                    'amazon_star_rating', 'amazon_price'
+                ]) {
+                    if (winner[field] == null) {
+                        for (let i = dayEntries.length - 2; i >= 0; i--) {
+                            if (dayEntries[i][field] != null) {
+                                winner[field] = dayEntries[i][field];
+                                break;
+                            }
+                        }
+                    }
+                }
+                daily.push(winner);
+            });
+            return daily;
+        }
+
+        function computeBestFromRaw(rawEntries) {
+            const best = {};
+            rawEntries.forEach(entry => {
+                (entry.rankings || []).forEach(r => {
+                    const rank = parseInt(r.rank, 10);
+                    if (!Number.isFinite(rank)) return;
+                    const cat = r.category;
+                    if (!best[cat] || rank < best[cat].rank) {
+                        best[cat] = { rank, timestamp: entry.timestamp };
+                    }
+                });
+            });
+            return best;
+        }
+
+        function prepareState() {
+            const hasPreAgg = Array.isArray(historyData.daily_entries);
+            const rawEntries = Array.isArray(historyData.entries) ? historyData.entries : [];
+            const dailyEntries = hasPreAgg ? historyData.daily_entries : aggregateRawByDay(rawEntries);
+            const latestEntry = historyData.latest_entry
+                || (rawEntries.length ? rawEntries[rawEntries.length - 1] : null)
+                || (dailyEntries.length ? dailyEntries[dailyEntries.length - 1] : null);
+
+            let latestGoodreads = historyData.latest_goodreads || null;
+            if (!latestGoodreads) {
+                const source = rawEntries.length ? rawEntries : dailyEntries;
+                for (let i = source.length - 1; i >= 0; i--) {
+                    const e = source[i];
+                    if (e.goodreads_ratings_count != null || e.goodreads_reviews_count != null) {
+                        latestGoodreads = {
+                            timestamp: e.timestamp,
+                            goodreads_ratings_count: e.goodreads_ratings_count,
+                            goodreads_reviews_count: e.goodreads_reviews_count,
+                            goodreads_avg_rating: e.goodreads_avg_rating,
+                        };
+                        break;
+                    }
+                }
+            }
+
+            const bestRankings = historyData.best_rankings || computeBestFromRaw(rawEntries.length ? rawEntries : dailyEntries);
+
+            // Deterministic category order & consistent color assignment
+            const categories = [];
+            const catSet = new Set();
+            dailyEntries.forEach(e => {
+                (e.rankings || []).forEach(r => {
+                    if (!catSet.has(r.category)) {
+                        catSet.add(r.category);
+                        categories.push(r.category);
+                    }
+                });
+            });
+            const colorMap = {};
+            categories.forEach((cat, idx) => {
+                colorMap[cat] = PALETTE[idx % PALETTE.length];
+            });
+
+            return {
+                dailyEntries,
+                latestEntry,
+                latestGoodreads,
+                bestRankings,
+                categories,
+                colorMap,
+                events: Array.isArray(historyData.events) ? historyData.events : [],
+                totalRawEntries: historyData.total_raw_entries || rawEntries.length || dailyEntries.length,
+            };
+        }
+
+        // ---------- Calendar-continuous grid & moving average ----------
+
+        function buildCalendarGrid(dailyEntries, range) {
+            if (!dailyEntries.length) {
+                return { dateKeys: [], labels: [], byDay: new Map() };
+            }
+            const byDay = new Map();
+            dailyEntries.forEach(e => {
+                const k = dateKeyFromTs(e.timestamp);
+                if (k) byDay.set(k, e);
+            });
+            const sortedKeys = Array.from(byDay.keys()).sort();
+            const lastKey = sortedKeys[sortedKeys.length - 1];
+            let firstKey = sortedKeys[0];
+
+            if (range !== 'all') {
+                const days = parseInt(range, 10);
+                const endDt = parseDateKeyUTC(lastKey);
+                const startDt = new Date(endDt.getTime() - (days - 1) * 86400 * 1000);
+                const cutoffKey = startDt.toISOString().slice(0, 10);
+                if (cutoffKey > firstKey) firstKey = cutoffKey;
+            }
+
+            const dateKeys = [];
+            let cur = parseDateKeyUTC(firstKey);
+            const end = parseDateKeyUTC(lastKey);
+            while (cur.getTime() <= end.getTime()) {
+                dateKeys.push(cur.toISOString().slice(0, 10));
+                cur = new Date(cur.getTime() + 86400 * 1000);
+            }
+            const labels = dateKeys.map(formatDateKeyShort);
+            return { dateKeys, labels, byDay };
+        }
+
+        function movingAverageByDay(values, windowDays = 7) {
             return values.map((_, i) => {
-                const tNow = timestamps[i].getTime();
+                const start = Math.max(0, i - windowDays + 1);
                 let sum = 0, n = 0;
-                for (let j = i; j >= 0 && timestamps[j].getTime() >= tNow - msWindow; j--) {
+                for (let j = start; j <= i; j++) {
                     if (values[j] != null) { sum += values[j]; n++; }
                 }
                 return n ? sum / n : null;
             });
         }
 
-        // Collapse each day to a single entry: the one with the highest
-        // amazon_review_count (review counts only grow, so this is effectively
-        // the latest meaningful snapshot of the day). Ties break on timestamp.
-        function aggregateDataByDay(entries) {
-            const dailyGroups = {};
-
-            entries.forEach((entry, index) => {
-                const date = new Date(entry.timestamp);
-                const dateKey = date.toDateString();
-                (dailyGroups[dateKey] ||= []).push({...entry, originalIndex: index});
-            });
-
-            const aggregatedEntries = [];
-            const aggregatedTimestamps = [];
-
-            Object.keys(dailyGroups)
-                .sort((a, b) => new Date(a) - new Date(b))
-                .forEach(dateKey => {
-                    const dayEntries = dailyGroups[dateKey];
-                    const best = dayEntries.reduce((winner, e) => {
-                        const wCount = parseInt(winner.amazon_review_count) || 0;
-                        const eCount = parseInt(e.amazon_review_count) || 0;
-                        if (eCount > wCount) return e;
-                        if (eCount < wCount) return winner;
-                        // Tie: prefer the later entry of the day.
-                        return new Date(e.timestamp) > new Date(winner.timestamp) ? e : winner;
-                    });
-                    aggregatedEntries.push(best);
-                    aggregatedTimestamps.push(new Date(best.timestamp));
-                });
-
-            return { aggregatedEntries, aggregatedTimestamps };
+        function shouldUseLogScale(category, values) {
+            if (scaleOverrides[category]) return scaleOverrides[category] === 'logarithmic';
+            const nums = values.filter(v => v != null && v > 0);
+            if (!nums.length) return category === 'Books';
+            const min = Math.min(...nums);
+            const max = Math.max(...nums);
+            return category === 'Books' || max > 2000 || (max / Math.max(min, 1)) > 40;
         }
 
-        // Process data for charts
-        function processData() {
-            const rawEntries = historyData.entries || [];
-            // Drop only entries with truly missing review counts. 0 is a valid
-            // value for newly-released books and must not be filtered out.
-            const entries = rawEntries.filter(entry => {
-                const reviewCount = entry.amazon_review_count;
-                return reviewCount !== null && reviewCount !== undefined && reviewCount !== '';
+        // ---------- Event annotations Chart.js plugin ----------
+
+        const eventMarkersPlugin = {
+            id: 'eventMarkers',
+            afterDatasetsDraw(chart, _args, pluginOptions) {
+                const events = (pluginOptions && pluginOptions.events) || [];
+                const dateKeys = (pluginOptions && pluginOptions.dateKeys) || [];
+                if (!events.length || !dateKeys.length) return;
+
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea || !scales || !scales.x) return;
+
+                ctx.save();
+                events.forEach(ev => {
+                    const idx = dateKeys.indexOf(ev.date);
+                    if (idx === -1) return;
+                    const x = scales.x.getPixelForValue(idx);
+                    if (x < chartArea.left || x > chartArea.right) return;
+
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeStyle = 'rgba(107, 114, 128, 0.55)';
+                    ctx.lineWidth = 1.25;
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                    const text = String(ev.label);
+                    const padX = 5, padY = 2;
+                    const w = ctx.measureText(text).width + padX * 2;
+                    const boxX = Math.min(Math.max(x - w / 2, chartArea.left + 2), chartArea.right - w - 2);
+                    const boxY = chartArea.top + 4;
+                    ctx.fillStyle = 'rgba(31, 41, 55, 0.85)';
+                    ctx.fillRect(boxX, boxY, w, 16);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(text, boxX + padX, boxY + 8);
+                });
+                ctx.restore();
+            }
+        };
+
+        // ---------- Charts ----------
+
+        function destroyCharts() {
+            while (activeCharts.length) {
+                const c = activeCharts.pop();
+                if (c && typeof c.destroy === 'function') c.destroy();
+            }
+        }
+
+        function registerChart(canvas, config) {
+            const chart = new Chart(canvas, config);
+            activeCharts.push(chart);
+            return chart;
+        }
+
+        function renderCharts() {
+            destroyCharts();
+            const state = normalizedState;
+            const { dateKeys, labels, byDay } = buildCalendarGrid(state.dailyEntries, currentRange);
+            const sparse = dateKeys.length <= 45;
+            const ptRadius = sparse ? 2.5 : 0;
+
+            // 1. Amazon Review Count chart
+            const reviewData = dateKeys.map(k => {
+                const e = byDay.get(k);
+                return e && e.amazon_review_count != null ? parseInt(e.amazon_review_count, 10) : null;
             });
-            const { aggregatedEntries, aggregatedTimestamps } = aggregateDataByDay(entries);
-            
-            const amazonReviewCounts = aggregatedEntries.map(e => parseInt(e.amazon_review_count) || 0);
-            // Missing Goodreads values (failed fetch that run) become null —
-            // Chart.js renders them as gaps; 0 would draw a false dip.
-            const goodreadsRatingsCounts = aggregatedEntries.map(e =>
-                e.goodreads_ratings_count != null ? parseInt(e.goodreads_ratings_count) : null);
-            const goodreadsReviewsCounts = aggregatedEntries.map(e =>
-                e.goodreads_reviews_count != null ? parseInt(e.goodreads_reviews_count) : null);
-            
-            // One entry per day, so every label gets a date.
-            const fullTimestamps = aggregatedTimestamps;
-            const timestamps = fullTimestamps.map(d => d.toLocaleDateString());
-            
-            // Get all unique categories
-            const categories = new Set();
-            aggregatedEntries.forEach(entry => {
-                if (entry.rankings) {
-                    entry.rankings.forEach(ranking => categories.add(ranking.category));
-                }
-            });
-            
-            // Create datasets for each category
-            const rankingDatasets = Array.from(categories).map(category => {
-                const data = aggregatedEntries.map(entry => {
-                    if (entry.rankings) {
-                        const ranking = entry.rankings.find(r => r.category === category);
-                        return ranking ? parseInt(ranking.rank) : null;
+            registerChart(document.getElementById('reviewChart'), {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Amazon Reviews',
+                        data: reviewData,
+                        borderColor: '#009E73',
+                        backgroundColor: 'rgba(0, 158, 115, 0.10)',
+                        fill: true,
+                        tension: 0.1,
+                        spanGaps: true,
+                        pointRadius: ptRadius,
+                        pointHoverRadius: 5,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Number of Reviews' },
+                            grace: '10%',
+                            ticks: { callback: v => fmtInt(v) }
+                        },
+                        x: { ticks: { maxTicksLimit: 10 }, grid: { color: '#f1f5f9' } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        eventMarkers: { events: state.events, dateKeys },
+                        tooltip: {
+                            callbacks: {
+                                title: ctx => formatDateKeyTooltip(dateKeys[ctx[0].dataIndex]),
+                                label: ctx => `Reviews: ${fmtInt(ctx.parsed.y)}`
+                            }
+                        }
                     }
-                    return null;
-                });
-                
-                return {
-                    label: category,
-                    data: data
-                };
+                },
+                plugins: [eventMarkersPlugin]
             });
-            
-            return { 
-                timestamps, 
-                amazonReviewCounts, 
-                goodreadsRatingsCounts, 
-                goodreadsReviewsCounts, 
-                rankingDatasets, 
-                entries: aggregatedEntries, 
-                fullTimestamps 
-            };
-        }
-        
-        function getCategoryColor(index) {
-            const colors = ['#007bff', '#28a745', '#dc3545', '#ffc107', '#17a2b8', '#6f42c1'];
-            return colors[index % colors.length];
-        }
-        
-        function formatDateTime(date) {
-            const options = {
-                month: 'short',
-                day: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit',
-                hour12: true
-            };
-            return date.toLocaleString('en-US', options);
-        }
-        
-        function createCategoryCharts(timestamps, rankingDatasets, fullTimestamps) {
+
+            // 2. Per-category ranking charts
             const chartsContainer = document.getElementById('categoryCharts');
-            chartsContainer.innerHTML = ''; // Clear existing charts
-            
-            rankingDatasets.forEach((dataset, index) => {
-                // Create container for this category chart
-                const chartContainer = document.createElement('div');
-                chartContainer.className = 'chart-container';
+            chartsContainer.textContent = '';
+
+            const rankingSeries = state.categories.map(category => {
+                const data = dateKeys.map(k => {
+                    const e = byDay.get(k);
+                    if (!e || !e.rankings) return null;
+                    const found = e.rankings.find(r => r.category === category);
+                    return found ? parseInt(found.rank, 10) : null;
+                });
+                return { label: category, data };
+            });
+
+            rankingSeries.forEach((series, idx) => {
+                const nonNullCount = series.data.filter(v => v != null).length;
+                if (nonNullCount === 0) return;
+
+                const card = document.createElement('div');
+                card.className = 'chart-card';
+
+                const header = document.createElement('div');
+                header.className = 'chart-header';
 
                 const title = document.createElement('h2');
-                title.textContent = `${dataset.label} Ranking Over Time`;
-                chartContainer.appendChild(title);
+                title.textContent = `${series.label} Ranking Over Time`;
+                header.appendChild(title);
 
+                const useLog = shouldUseLogScale(series.label, series.data);
+                const toggleBtn = document.createElement('button');
+                toggleBtn.type = 'button';
+                toggleBtn.className = 'scale-toggle';
+                toggleBtn.textContent = useLog ? 'Scale: Log (switch to Linear)' : 'Scale: Linear (switch to Log)';
+                toggleBtn.addEventListener('click', () => {
+                    scaleOverrides[series.label] = useLog ? 'linear' : 'logarithmic';
+                    renderCharts();
+                });
+                header.appendChild(toggleBtn);
+                card.appendChild(header);
+
+                const wrap = document.createElement('div');
+                wrap.className = 'canvas-wrap';
                 const canvas = document.createElement('canvas');
-                canvas.id = `chart-${index}`;
-                chartContainer.appendChild(canvas);
+                canvas.id = `chart-${idx}`;
+                wrap.appendChild(canvas);
+                card.appendChild(wrap);
+                chartsContainer.appendChild(card);
 
-                chartsContainer.appendChild(chartContainer);
+                const color = state.colorMap[series.label];
+                const maData = movingAverageByDay(series.data, 7);
+                const maVisible = nonNullCount >= 3;
 
-                // Log scale for series whose range spans >2 orders of magnitude
-                // (Books overall rank: ~4K to ~140K). Linear reads better for tight sub-category ranges.
-                const isWideRange = dataset.label === 'Books';
-
-                const maData = movingAverage(dataset.data, fullTimestamps, 7);
-                const maVisible = dataset.data.filter(v => v != null).length >= 3;
-
-                new Chart(canvas, {
+                registerChart(canvas, {
                     type: 'line',
                     data: {
-                        labels: timestamps,
+                        labels,
                         datasets: [
                             {
-                                label: dataset.label,
-                                data: dataset.data,
-                                borderColor: getCategoryColor(index),
-                                backgroundColor: getCategoryColor(index) + '20',
+                                label: 'Daily rank',
+                                data: series.data,
+                                borderColor: color,
+                                backgroundColor: color + '1a',
                                 fill: true,
+                                borderWidth: 1.75,
                                 tension: 0.1,
-                                pointBackgroundColor: getCategoryColor(index),
-                                pointBorderColor: '#fff',
-                                pointBorderWidth: 2,
-                                pointRadius: 5
+                                spanGaps: true,
+                                pointRadius: ptRadius,
+                                pointHoverRadius: 5,
                             },
                             ...(maVisible ? [{
                                 label: '7-day avg',
                                 data: maData,
-                                borderColor: getCategoryColor(index),
-                                borderWidth: 3,
+                                borderColor: color,
+                                borderWidth: 2.75,
                                 borderDash: [6, 4],
                                 pointRadius: 0,
+                                pointHoverRadius: 4,
                                 fill: false,
-                                tension: 0.3,
-                                spanGaps: true
+                                tension: 0.25,
+                                spanGaps: true,
                             }] : [])
                         ]
                     },
@@ -367,350 +874,349 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         animation: false,
+                        interaction: { mode: 'index', intersect: false },
                         scales: {
                             y: {
-                                type: isWideRange ? 'logarithmic' : 'linear',
+                                type: useLog ? 'logarithmic' : 'linear',
                                 reverse: true,
                                 min: 1,
-                                title: {
-                                    display: true,
-                                    text: 'Ranking (higher on chart = better)'
-                                },
-                                grid: {
-                                    color: '#e0e0e0'
-                                },
-                                ticks: {
-                                    format: { notation: 'compact' }
-                                }
+                                title: { display: true, text: 'Ranking (higher on chart = better)' },
+                                grid: { color: '#e5e7eb' },
+                                ticks: { format: { notation: 'compact' } }
                             },
-                            x: {
-                                grid: {
-                                    color: '#e0e0e0'
-                                }
-                            }
+                            x: { ticks: { maxTicksLimit: 10 }, grid: { color: '#f1f5f9' } }
                         },
                         plugins: {
-                            legend: {
-                                display: false  // Hide legend since title shows category
-                            },
+                            legend: { display: maVisible, position: 'top' },
+                            eventMarkers: { events: state.events, dateKeys },
                             tooltip: {
                                 callbacks: {
-                                    title: function(context) {
-                                        const index = context[0].dataIndex;
-                                        return formatDateTime(fullTimestamps[index]);
-                                    },
-                                    label: function(context) {
-                                        return `Rank: #${context.parsed.y}`;
-                                    }
+                                    title: ctx => formatDateKeyTooltip(dateKeys[ctx[0].dataIndex]),
+                                    label: ctx => `${ctx.dataset.label}: #${fmtInt(ctx.parsed.y)}`
                                 }
                             }
                         }
-                    }
+                    },
+                    plugins: [eventMarkersPlugin]
                 });
             });
-        }
 
-        function createCombinedChart(timestamps, rankingDatasets, fullTimestamps) {
-            // Exclude Books (its 4K-140K range swamps the sub-categories)
-            const subCats = rankingDatasets.filter(d => d.label !== 'Books');
-            if (subCats.length < 2) return;
+            // 3. Combined all-sub-categories chart (consistent colors!)
+            const subCats = rankingSeries.filter(s => s.label !== 'Books' && s.data.some(v => v != null));
+            if (subCats.length >= 2) {
+                const card = document.createElement('div');
+                card.className = 'chart-card';
+                const header = document.createElement('div');
+                header.className = 'chart-header';
+                const title = document.createElement('h2');
+                title.textContent = 'All Sub-Categories (combined)';
+                header.appendChild(title);
+                card.appendChild(header);
 
-            const parent = document.getElementById('categoryCharts');
-            const chartContainer = document.createElement('div');
-            chartContainer.className = 'chart-container';
+                const wrap = document.createElement('div');
+                wrap.className = 'canvas-wrap';
+                const canvas = document.createElement('canvas');
+                canvas.id = 'combinedChart';
+                wrap.appendChild(canvas);
+                card.appendChild(wrap);
+                chartsContainer.appendChild(card);
 
-            const title = document.createElement('h2');
-            title.textContent = 'All Sub-Categories (combined)';
-            chartContainer.appendChild(title);
-
-            const canvas = document.createElement('canvas');
-            canvas.id = 'combinedChart';
-            chartContainer.appendChild(canvas);
-            parent.appendChild(chartContainer);
-
-            // Log reversed shared axis — sub-cat ranges differ ~80x, linear would flatten smaller ranks
-            new Chart(canvas, {
-                type: 'line',
-                data: {
-                    labels: timestamps,
-                    datasets: subCats.map((d, i) => ({
-                        label: d.label,
-                        data: d.data,
-                        borderColor: getCategoryColor(i),
-                        backgroundColor: 'transparent',
-                        fill: false,
-                        tension: 0.1,
-                        pointRadius: 2,
-                        spanGaps: false
-                    }))
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    scales: {
-                        y: {
-                            type: 'logarithmic',
-                            reverse: true,
-                            min: 1,
-                            title: { display: true, text: 'Ranking (higher on chart = better)' },
-                            ticks: { format: { notation: 'compact' } }
-                        }
+                registerChart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: subCats.map(s => ({
+                            label: s.label,
+                            data: s.data,
+                            borderColor: state.colorMap[s.label],
+                            backgroundColor: 'transparent',
+                            fill: false,
+                            borderWidth: 2,
+                            tension: 0.1,
+                            pointRadius: sparse ? 2 : 0,
+                            pointHoverRadius: 4,
+                            spanGaps: false,
+                        }))
                     },
-                    plugins: {
-                        legend: { display: true, position: 'bottom' },
-                        tooltip: {
-                            callbacks: {
-                                title: function(context) {
-                                    const index = context[0].dataIndex;
-                                    return formatDateTime(fullTimestamps[index]);
-                                },
-                                label: function(context) {
-                                    return `${context.dataset.label}: #${context.parsed.y}`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        // Create charts
-        function createCharts() {
-            const { 
-                timestamps, 
-                amazonReviewCounts, 
-                goodreadsRatingsCounts, 
-                goodreadsReviewsCounts, 
-                rankingDatasets, 
-                entries, 
-                fullTimestamps 
-            } = processData();
-            
-            // Amazon Review Chart
-            new Chart(document.getElementById('reviewChart'), {
-                type: 'line',
-                data: {
-                    labels: timestamps,
-                    datasets: [{
-                        label: 'Amazon Reviews',
-                        data: amazonReviewCounts,
-                        borderColor: '#28a745',
-                        backgroundColor: 'rgba(40, 167, 69, 0.1)',
-                        fill: true,
-                        tension: 0.1
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: 'Number of Reviews'
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: {
+                            y: {
+                                type: 'logarithmic',
+                                reverse: true,
+                                min: 1,
+                                title: { display: true, text: 'Ranking (higher on chart = better)' },
+                                ticks: { format: { notation: 'compact' } }
                             },
-                            grace: '10%'  // Add 10% padding to top
-                        }
-                    },
-                    plugins: {
-                        tooltip: {
-                            callbacks: {
-                                title: function(context) {
-                                    const index = context[0].dataIndex;
-                                    return formatDateTime(fullTimestamps[index]);
-                                },
-                                label: function(context) {
-                                    return `Reviews: ${context.parsed.y}`;
+                            x: { ticks: { maxTicksLimit: 10 }, grid: { color: '#f1f5f9' } }
+                        },
+                        plugins: {
+                            legend: { display: true, position: 'bottom' },
+                            eventMarkers: { events: state.events, dateKeys },
+                            tooltip: {
+                                callbacks: {
+                                    title: ctx => formatDateKeyTooltip(dateKeys[ctx[0].dataIndex]),
+                                    label: ctx => `${ctx.dataset.label}: #${fmtInt(ctx.parsed.y)}`
                                 }
                             }
                         }
-                    }
-                }
+                    },
+                    plugins: [eventMarkersPlugin]
+                });
+            }
+
+            // 4. Goodreads chart (hide completely if no Goodreads data at all)
+            const grCard = document.getElementById('goodreadsChartCard');
+            const grRatingsAll = dateKeys.map(k => {
+                const e = byDay.get(k);
+                return e && e.goodreads_ratings_count != null ? parseInt(e.goodreads_ratings_count, 10) : null;
             });
-            
-            // Create individual charts for each category
-            createCategoryCharts(timestamps, rankingDatasets, fullTimestamps);
+            const grReviewsAll = dateKeys.map(k => {
+                const e = byDay.get(k);
+                return e && e.goodreads_reviews_count != null ? parseInt(e.goodreads_reviews_count, 10) : null;
+            });
+            const grStart = dateKeys.findIndex((_, i) => grRatingsAll[i] != null || grReviewsAll[i] != null);
 
-            // Combined all-sub-categories chart (excludes Books due to range)
-            createCombinedChart(timestamps, rankingDatasets, fullTimestamps);
+            if (grStart === -1) {
+                grCard.classList.add('hidden');
+            } else {
+                grCard.classList.remove('hidden');
+                const grDateKeys = dateKeys.slice(grStart);
+                const grLabels = labels.slice(grStart);
+                const grRatings = grRatingsAll.slice(grStart);
+                const grReviews = grReviewsAll.slice(grStart);
 
-            // Trim leading entries from before Goodreads data existed.
-            // findIndex returns -1 when no entry has Goodreads data; slicing
-            // by -1 would wrongly keep the last point, so chart nothing instead.
-            let goodreadsDataStartIndex = entries.findIndex(entry =>
-                entry.goodreads_ratings_count && parseInt(entry.goodreads_ratings_count) > 0
-            );
-            if (goodreadsDataStartIndex === -1) goodreadsDataStartIndex = entries.length;
+                registerChart(document.getElementById('goodreadsChart'), {
+                    type: 'line',
+                    data: {
+                        labels: grLabels,
+                        datasets: [
+                            {
+                                label: 'Goodreads Ratings',
+                                data: grRatings,
+                                borderColor: '#D55E00',
+                                backgroundColor: 'rgba(213, 94, 0, 0.10)',
+                                fill: true,
+                                tension: 0.1,
+                                spanGaps: true,
+                                pointRadius: grDateKeys.length <= 45 ? 2.5 : 0,
+                                pointHoverRadius: 5,
+                            },
+                            {
+                                label: 'Goodreads Reviews',
+                                data: grReviews,
+                                borderColor: '#332288',
+                                backgroundColor: 'rgba(51, 34, 136, 0.10)',
+                                fill: true,
+                                tension: 0.1,
+                                spanGaps: true,
+                                pointRadius: grDateKeys.length <= 45 ? 2.5 : 0,
+                                pointHoverRadius: 5,
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Count' },
+                                grace: '10%',
+                                ticks: { callback: v => fmtInt(v) }
+                            },
+                            x: { ticks: { maxTicksLimit: 10 }, grid: { color: '#f1f5f9' } }
+                        },
+                        plugins: {
+                            legend: { display: true, position: 'top' },
+                            eventMarkers: { events: state.events, dateKeys: grDateKeys },
+                            tooltip: {
+                                callbacks: {
+                                    // Fixed: index into sliced grDateKeys, not unsliced array!
+                                    title: ctx => formatDateKeyTooltip(grDateKeys[ctx[0].dataIndex]),
+                                    label: ctx => `${ctx.dataset.label}: ${fmtInt(ctx.parsed.y)}`
+                                }
+                            }
+                        }
+                    },
+                    plugins: [eventMarkersPlugin]
+                });
+            }
+        }
 
-            const filteredTimestamps = timestamps.slice(goodreadsDataStartIndex);
-            const filteredGoodreadsRatings = goodreadsRatingsCounts.slice(goodreadsDataStartIndex);
-            const filteredGoodreadsReviews = goodreadsReviewsCounts.slice(goodreadsDataStartIndex);
-            
-            // Goodreads Chart
-            new Chart(document.getElementById('goodreadsChart'), {
-                type: 'line',
-                data: {
-                    labels: filteredTimestamps,
-                    datasets: [{
+        // ---------- Stats cards with deltas ----------
+
+        function findEntryDaysAgo(dailyEntries, days) {
+            if (dailyEntries.length < 2) return null;
+            const latestKey = dateKeyFromTs(dailyEntries[dailyEntries.length - 1].timestamp);
+            if (!latestKey) return null;
+            const targetMs = parseDateKeyUTC(latestKey).getTime() - days * 86400 * 1000;
+            let best = null;
+            for (let i = 0; i < dailyEntries.length - 1; i++) {
+                const k = dateKeyFromTs(dailyEntries[i].timestamp);
+                if (!k) continue;
+                if (parseDateKeyUTC(k).getTime() <= targetMs) {
+                    best = dailyEntries[i];
+                } else {
+                    break;
+                }
+            }
+            return best;
+        }
+
+        function formatCountDelta(cur, prev, windowLabel) {
+            if (cur == null || prev == null) return null;
+            const diff = cur - prev;
+            if (diff > 0) return { text: `+${fmtInt(diff)} / ${windowLabel}`, cls: 'up' };
+            if (diff < 0) return { text: `${fmtInt(diff)} / ${windowLabel}`, cls: 'down' };
+            return { text: `0 / ${windowLabel}`, cls: 'flat' };
+        }
+
+        function formatRankDelta(curRank, prevRank, windowLabel) {
+            if (curRank == null || prevRank == null) return null;
+            const diff = prevRank - curRank; // positive = moved closer to #1
+            if (diff > 0) return { text: `\u2191 ${fmtInt(diff)} vs ${windowLabel}`, cls: 'up' };
+            if (diff < 0) return { text: `\u2193 ${fmtInt(Math.abs(diff))} vs ${windowLabel}`, cls: 'down' };
+            return { text: `unchanged (${windowLabel})`, cls: 'flat' };
+        }
+
+        function updateStats() {
+            const state = normalizedState;
+            const latest = state.latestEntry;
+            const amazonStats = document.getElementById('amazonStats');
+            const goodreadsStats = document.getElementById('goodreadsStats');
+            const goodreadsSection = document.getElementById('goodreadsStatsSection');
+            const rankingStats = document.getElementById('rankingStats');
+            const bestRankingStats = document.getElementById('bestRankingStats');
+
+            amazonStats.textContent = '';
+            goodreadsStats.textContent = '';
+            rankingStats.textContent = '';
+            bestRankingStats.textContent = '';
+
+            if (!latest) return;
+
+            const e7 = findEntryDaysAgo(state.dailyEntries, 7);
+            const e30 = findEntryDaysAgo(state.dailyEntries, 30);
+
+            // Amazon review count (0 is valid!)
+            if (latest.amazon_review_count !== null && latest.amazon_review_count !== undefined && latest.amazon_review_count !== '') {
+                const cur = parseInt(latest.amazon_review_count, 10);
+                const prev30 = (e30 && e30.amazon_review_count != null) ? parseInt(e30.amazon_review_count, 10) : null;
+                amazonStats.appendChild(makeStatCard({
+                    value: fmtInt(cur),
+                    label: 'Amazon Reviews',
+                    delta: formatCountDelta(cur, prev30, '30d'),
+                }));
+            }
+            if (latest.amazon_star_rating) {
+                amazonStats.appendChild(makeStatCard({
+                    value: `${latest.amazon_star_rating} \u2605`,
+                    label: 'Amazon Rating',
+                }));
+            }
+            if (latest.amazon_price) {
+                amazonStats.appendChild(makeStatCard({
+                    value: `$${latest.amazon_price}`,
+                    label: 'Amazon Price',
+                }));
+            }
+
+            // Goodreads stats (hide section if no Goodreads data)
+            const gr = state.latestGoodreads;
+            if (!gr || (gr.goodreads_ratings_count == null && gr.goodreads_reviews_count == null)) {
+                goodreadsSection.classList.add('hidden');
+            } else {
+                goodreadsSection.classList.remove('hidden');
+                if (gr.goodreads_ratings_count != null) {
+                    const cur = parseInt(gr.goodreads_ratings_count, 10);
+                    const prev30 = (e30 && e30.goodreads_ratings_count != null) ? parseInt(e30.goodreads_ratings_count, 10) : null;
+                    goodreadsStats.appendChild(makeStatCard({
+                        value: fmtInt(cur),
                         label: 'Goodreads Ratings',
-                        data: filteredGoodreadsRatings,
-                        borderColor: '#FF6B35',
-                        backgroundColor: 'rgba(255, 107, 53, 0.1)',
-                        fill: true,
-                        tension: 0.1,
-                        spanGaps: true
-                    }, {
+                        delta: formatCountDelta(cur, prev30, '30d'),
+                    }));
+                }
+                if (gr.goodreads_reviews_count != null) {
+                    const cur = parseInt(gr.goodreads_reviews_count, 10);
+                    const prev30 = (e30 && e30.goodreads_reviews_count != null) ? parseInt(e30.goodreads_reviews_count, 10) : null;
+                    goodreadsStats.appendChild(makeStatCard({
+                        value: fmtInt(cur),
                         label: 'Goodreads Reviews',
-                        data: filteredGoodreadsReviews,
-                        borderColor: '#8B5A3C',
-                        backgroundColor: 'rgba(139, 90, 60, 0.1)',
-                        fill: true,
-                        tension: 0.1,
-                        spanGaps: true
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: 'Count'
-                            },
-                            grace: '10%'  // Add 10% padding above the max
-                        }
-                    },
-                    plugins: {
-                        tooltip: {
-                            callbacks: {
-                                title: function(context) {
-                                    const index = context[0].dataIndex;
-                                    return formatDateTime(fullTimestamps[index]);
-                                },
-                                label: function(context) {
-                                    return `${context.dataset.label}: ${context.parsed.y}`;
-                                }
-                            }
-                        }
-                    }
+                        delta: formatCountDelta(cur, prev30, '30d'),
+                    }));
                 }
+                if (gr.goodreads_avg_rating != null) {
+                    goodreadsStats.appendChild(makeStatCard({
+                        value: `${gr.goodreads_avg_rating} \u2605`,
+                        label: 'Goodreads Rating',
+                    }));
+                }
+            }
+
+            // Current Amazon rankings + 7d delta
+            (latest.rankings || []).forEach(ranking => {
+                const curRank = parseInt(ranking.rank, 10);
+                let prevRank = null;
+                if (e7 && e7.rankings) {
+                    const m = e7.rankings.find(r => r.category === ranking.category);
+                    if (m) prevRank = parseInt(m.rank, 10);
+                }
+                rankingStats.appendChild(makeStatCard({
+                    value: `#${fmtInt(curRank)}`,
+                    label: ranking.category,
+                    delta: formatRankDelta(curRank, prevRank, '7d'),
+                }));
             });
-            
-            // Update stats
-            updateStats(entries);
-        }
-        
-        function updateStats(entries) {
-            if (entries.length === 0) return;
 
-            const latest = entries[entries.length - 1];
-            const amazonStatsContainer = document.getElementById('amazonStats');
-            const goodreadsStatsContainer = document.getElementById('goodreadsStats');
-            const rankingStatsContainer = document.getElementById('rankingStats');
-            const bestRankingStatsContainer = document.getElementById('bestRankingStats');
-
-            let amazonStatsHTML = '';
-            let goodreadsStatsHTML = '';
-            let rankingStatsHTML = '';
-            let bestRankingStatsHTML = '';
-
-            // Latest Amazon review count
-            if (latest.amazon_review_count) {
-                amazonStatsHTML += `
-                    <div class="stat-card">
-                        <div class="stat-value">${latest.amazon_review_count}</div>
-                        <div class="stat-label">Amazon Reviews</div>
-                    </div>
-                `;
-            }
-
-            // Latest entry may lack Goodreads data (failed fetch that run) —
-            // fall back to the most recent entry that has it.
-            const latestWithGoodreads = [...entries].reverse().find(e =>
-                e.goodreads_ratings_count != null || e.goodreads_reviews_count != null
-            );
-
-            if (latestWithGoodreads && latestWithGoodreads.goodreads_ratings_count != null) {
-                goodreadsStatsHTML += `
-                    <div class="stat-card">
-                        <div class="stat-value">${latestWithGoodreads.goodreads_ratings_count}</div>
-                        <div class="stat-label">Goodreads Ratings</div>
-                    </div>
-                `;
-            }
-
-            if (latestWithGoodreads && latestWithGoodreads.goodreads_reviews_count != null) {
-                goodreadsStatsHTML += `
-                    <div class="stat-card">
-                        <div class="stat-value">${latestWithGoodreads.goodreads_reviews_count}</div>
-                        <div class="stat-label">Goodreads Reviews</div>
-                    </div>
-                `;
-            }
-
-            // Latest rankings
-            if (latest.rankings && latest.rankings.length > 0) {
-                latest.rankings.forEach(ranking => {
-                    rankingStatsHTML += `
-                        <div class="stat-card">
-                            <div class="stat-value">#${ranking.rank}</div>
-                            <div class="stat-label">${ranking.category}</div>
-                        </div>
-                    `;
+            // Best all-time rankings (exact across ALL raw entries)
+            Object.keys(state.bestRankings)
+                .sort((a, b) => state.bestRankings[a].rank - state.bestRankings[b].rank)
+                .forEach(category => {
+                    const best = state.bestRankings[category];
+                    const dt = parseTimestamp(best.timestamp);
+                    const dateStr = dt ? dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+                    bestRankingStats.appendChild(makeStatCard({
+                        value: `#${fmtInt(best.rank)}`,
+                        label: category,
+                        sub: dateStr,
+                    }));
                 });
-            }
 
-            // Calculate best all-time rankings for each category
-            const bestRankings = {};
-            entries.forEach(entry => {
-                if (entry.rankings) {
-                    entry.rankings.forEach(ranking => {
-                        const rank = parseInt(ranking.rank);
-                        const category = ranking.category;
-
-                        if (!bestRankings[category] || rank < bestRankings[category].rank) {
-                            bestRankings[category] = {
-                                rank: rank,
-                                timestamp: entry.timestamp
-                            };
-                        }
-                    });
-                }
-            });
-
-            // Display best all-time rankings
-            Object.keys(bestRankings).sort((a, b) => bestRankings[a].rank - bestRankings[b].rank).forEach(category => {
-                const best = bestRankings[category];
-                const date = new Date(best.timestamp).toLocaleDateString();
-                bestRankingStatsHTML += `
-                    <div class="stat-card">
-                        <div class="stat-value">#${best.rank}</div>
-                        <div class="stat-label">${category}<br><span style="font-size: 0.8em; color: #999;">${date}</span></div>
-                    </div>
-                `;
-            });
-
-            amazonStatsContainer.innerHTML = amazonStatsHTML;
-            goodreadsStatsContainer.innerHTML = goodreadsStatsHTML;
-            rankingStatsContainer.innerHTML = rankingStatsHTML;
-            bestRankingStatsContainer.innerHTML = bestRankingStatsHTML;
-
-            // Update last updated time
+            const lastDt = parseTimestamp(latest.timestamp);
+            const lastStr = lastDt ? formatDateTime(lastDt) : latest.timestamp;
             document.getElementById('lastUpdated').textContent =
-                `Last updated: ${latest.timestamp}`;
+                `Last recorded data change: ${lastStr} \u00b7 ${fmtInt(state.totalRawEntries)} recorded changes across ${fmtInt(state.dailyEntries.length)} days`;
         }
-        
-        // Initialize page on load
+
+        function bindRangeButtons() {
+            const group = document.getElementById('rangeControls');
+            if (!group) return;
+            group.addEventListener('click', ev => {
+                const btn = ev.target.closest('.range-btn');
+                if (!btn) return;
+                const range = btn.getAttribute('data-range');
+                if (!range || range === currentRange) return;
+                currentRange = range;
+                group.querySelectorAll('.range-btn').forEach(b => {
+                    b.classList.toggle('active', b === btn);
+                });
+                renderCharts();
+            });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            normalizedState = prepareState();
             applyBookIdentity();
             renderBadge();
-            createCharts();
+            updateStats();
+            renderCharts();
+            bindRangeButtons();
         });
     </script>
 </body>

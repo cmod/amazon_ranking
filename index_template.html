@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tracked Books — Amazon &amp; Goodreads Rankings</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #f6f7f9;
+            --surface: #ffffff;
+            --surface-alt: #f8f9fb;
+            --border: #e5e7eb;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --accent: #0072B2;
+            --up: #15803d;
+            --up-bg: #dcfce7;
+            --down: #b91c1c;
+            --down-bg: #fee2e2;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 24px 16px 56px;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.45;
+        }
+        .container {
+            max-width: 1020px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.7rem;
+            letter-spacing: -0.01em;
+        }
+        .subtitle {
+            font-size: 0.88rem;
+            color: var(--muted);
+        }
+        .book-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+        .book-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 18px;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.03);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .book-card:hover {
+            border-color: #cbd5e1;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+        }
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .book-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text);
+            text-decoration: none;
+        }
+        .book-title:hover { color: var(--accent); text-decoration: underline; }
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .status-pill .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status-pill.ok      { background: #ecfdf5; color: #166534; }
+        .status-pill.ok .dot { background: #16a34a; }
+        .status-pill.warn      { background: #fefce8; color: #854d0e; }
+        .status-pill.warn .dot { background: #ca8a04; }
+        .status-pill.stale      { background: #fef2f2; color: #991b1b; }
+        .status-pill.stale .dot { background: #dc2626; }
+        .status-pill.pending      { background: #f3f4f6; color: #4b5563; }
+        .status-pill.pending .dot { background: #9ca3af; }
+
+        .metrics-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .metric-box {
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 8px 10px;
+        }
+        .metric-label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+        }
+        .metric-val {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+            margin-top: 2px;
+        }
+        .metric-sub {
+            font-size: 0.76rem;
+            color: var(--muted);
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+        .delta {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 999px;
+            margin-left: 4px;
+        }
+        .delta.up   { color: var(--up); background: var(--up-bg); }
+        .delta.down { color: var(--down); background: var(--down-bg); }
+        .delta.flat { color: var(--muted); background: #eef0f3; }
+
+        .sparkline-wrap {
+            width: 100%;
+            height: 44px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 6px;
+            display: flex;
+            align-items: center;
+        }
+        .sparkline-wrap svg {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            color: var(--muted);
+            padding-top: 6px;
+            border-top: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .card-footer a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .card-footer a:hover { text-decoration: underline; }
+        .card-error {
+            font-size: 0.76rem;
+            color: #991b1b;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 5px;
+            padding: 5px 8px;
+        }
+        .pending-note {
+            color: var(--muted);
+            font-style: italic;
+            font-size: 0.88rem;
+        }
+
+        .compare-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px 22px 24px;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.03);
+        }
+        .compare-card.hidden { display: none; }
+        .compare-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .compare-header h2 {
+            margin: 0;
+            font-size: 1.15rem;
+        }
+        .btn-group {
+            display: inline-flex;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 3px;
+            gap: 3px;
+        }
+        .ctrl-btn {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .ctrl-btn:hover { color: var(--text); }
+        .ctrl-btn.active {
+            background: var(--surface);
+            color: var(--accent);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        .controls-right {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .canvas-wrap {
+            position: relative;
+            height: 380px;
+            width: 100%;
+        }
+        @media (max-width: 600px) {
+            .canvas-wrap { height: 290px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Tracked Books</h1>
+            <div class="subtitle" id="generatedAt"></div>
+        </header>
+
+        <section class="book-grid" id="bookGrid"></section>
+
+        <section class="compare-card hidden" id="compareSection">
+            <div class="compare-header">
+                <h2>Books Rank Comparison</h2>
+                <div class="controls-right">
+                    <div class="btn-group hidden" id="alignControls">
+                        <button type="button" class="ctrl-btn active" data-align="calendar">Calendar Date</button>
+                        <button type="button" class="ctrl-btn" data-align="pub">Days Since Pub</button>
+                    </div>
+                    <div class="btn-group" id="rangeControls">
+                        <button type="button" class="ctrl-btn" data-range="30">30D</button>
+                        <button type="button" class="ctrl-btn" data-range="90">90D</button>
+                        <button type="button" class="ctrl-btn" data-range="365">1Y</button>
+                        <button type="button" class="ctrl-btn active" data-range="all">All</button>
+                    </div>
+                </div>
+            </div>
+            <div class="canvas-wrap"><canvas id="compareChart"></canvas></div>
+        </section>
+    </div>
+
+    <script>
+        const indexData = {{INDEX_DATA_PLACEHOLDER}};
+        const PALETTE = [
+            '#0072B2', '#D55E00', '#009E73', '#CC79A7',
+            '#E69F00', '#56B4E9', '#332288', '#882255'
+        ];
+
+        let compareChart = null;
+        let currentRange = 'all';
+        let currentAlign = 'calendar';
+
+        function parseTimestamp(ts) {
+            if (!ts || typeof ts !== 'string') return null;
+            let s = ts.trim();
+            if (s.includes(' ') && !s.includes('T')) s = s.replace(' ', 'T');
+            const d = new Date(s);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+
+        function parseDateKeyUTC(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            return new Date(Date.UTC(y, m - 1, d));
+        }
+
+        function formatRelative(date) {
+            const mins = Math.round((Date.now() - date.getTime()) / 60000);
+            if (mins < 1) return 'just now';
+            if (mins < 60) return `${mins}m ago`;
+            const hours = Math.round(mins / 60);
+            if (hours < 24) return `${hours}h ago`;
+            return `${Math.round(hours / 24)}d ago`;
+        }
+
+        function fmtInt(n) {
+            const num = Number(n);
+            return Number.isFinite(num) ? Math.round(num).toLocaleString('en-US') : '-';
+        }
+
+        function buildSparkline(series, color) {
+            const recent = series.slice(-90);
+            if (recent.length < 2) return null;
+            const w = 240, h = 34;
+            const logs = recent.map(([, r]) => Math.log10(Math.max(1, r)));
+            const minL = Math.min(...logs);
+            const maxL = Math.max(...logs);
+            const span = Math.max(maxL - minL, 0.05);
+
+            const pts = recent.map((_, i) => {
+                const x = (i / (recent.length - 1)) * w;
+                // Lower rank (better) = higher on sparkline (smaller y)
+                const y = 3 + ((logs[i] - minL) / span) * (h - 6);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+
+            const ns = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+            svg.setAttribute('preserveAspectRatio', 'none');
+            const poly = document.createElementNS(ns, 'polyline');
+            poly.setAttribute('fill', 'none');
+            poly.setAttribute('stroke', color);
+            poly.setAttribute('stroke-width', '2');
+            poly.setAttribute('stroke-linecap', 'round');
+            poly.setAttribute('stroke-linejoin', 'round');
+            poly.setAttribute('points', pts);
+            svg.appendChild(poly);
+            return svg;
+        }
+
+        function renderCards() {
+            const grid = document.getElementById('bookGrid');
+            grid.textContent = '';
+
+            const genDt = parseTimestamp(indexData.generated_at);
+            if (genDt) {
+                document.getElementById('generatedAt').textContent =
+                    `Page generated ${formatRelative(genDt)}`;
+            }
+
+            (indexData.books || []).forEach((book, idx) => {
+                const color = PALETTE[idx % PALETTE.length];
+                const card = document.createElement('article');
+                card.className = 'book-card';
+
+                // Top row: title + status pill
+                const top = document.createElement('div');
+                top.className = 'card-top';
+
+                if (book.has_data) {
+                    const a = document.createElement('a');
+                    a.className = 'book-title';
+                    a.href = `${book.slug}/`;
+                    a.textContent = book.display_name;
+                    top.appendChild(a);
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'book-title';
+                    span.textContent = book.display_name;
+                    top.appendChild(span);
+                }
+
+                const pill = document.createElement('span');
+                const dot = document.createElement('span');
+                dot.className = 'dot';
+                let cls = 'pending', pillText = 'pending';
+                if (book.last_successful_scrape) {
+                    const dt = parseTimestamp(book.last_successful_scrape);
+                    if (dt) {
+                        const hrs = (Date.now() - dt.getTime()) / 3600000;
+                        cls = hrs > 6 ? 'stale' : (hrs > 2 ? 'warn' : 'ok');
+                        pillText = formatRelative(dt);
+                    }
+                }
+                pill.className = `status-pill ${cls}`;
+                pill.appendChild(dot);
+                pill.appendChild(document.createTextNode(pillText));
+                top.appendChild(pill);
+                card.appendChild(top);
+
+                if (!book.has_data) {
+                    const note = document.createElement('div');
+                    note.className = 'pending-note';
+                    note.textContent = 'Pending first scrape.';
+                    card.appendChild(note);
+                } else {
+                    const metrics = document.createElement('div');
+                    metrics.className = 'metrics-row';
+
+                    // Books rank box
+                    const rankBox = document.createElement('div');
+                    rankBox.className = 'metric-box';
+                    const rl = document.createElement('div');
+                    rl.className = 'metric-label';
+                    rl.textContent = 'Books Rank';
+                    const rv = document.createElement('div');
+                    rv.className = 'metric-val';
+                    rv.textContent = book.books_rank != null ? `#${fmtInt(book.books_rank)}` : '-';
+                    if (book.books_rank_7d_delta != null) {
+                        const d = book.books_rank_7d_delta;
+                        const span = document.createElement('span');
+                        span.className = `delta ${d > 0 ? 'up' : (d < 0 ? 'down' : 'flat')}`;
+                        span.textContent = d > 0 ? `\u2191${fmtInt(d)}` : (d < 0 ? `\u2193${fmtInt(Math.abs(d))}` : '0');
+                        span.title = '7-day rank change';
+                        rv.appendChild(span);
+                    }
+                    const rs = document.createElement('div');
+                    rs.className = 'metric-sub';
+                    rs.textContent = book.best_books_rank != null ? `Best #${fmtInt(book.best_books_rank)}` : '\u00a0';
+                    rankBox.append(rl, rv, rs);
+                    metrics.appendChild(rankBox);
+
+                    // Reviews box
+                    const revBox = document.createElement('div');
+                    revBox.className = 'metric-box';
+                    const evl = document.createElement('div');
+                    evl.className = 'metric-label';
+                    evl.textContent = 'Amazon Reviews';
+                    const evv = document.createElement('div');
+                    evv.className = 'metric-val';
+                    evv.textContent = book.amazon_review_count != null ? fmtInt(book.amazon_review_count) : '-';
+                    if (book.amazon_review_30d_delta != null) {
+                        const d = book.amazon_review_30d_delta;
+                        const span = document.createElement('span');
+                        span.className = `delta ${d > 0 ? 'up' : (d < 0 ? 'down' : 'flat')}`;
+                        span.textContent = d > 0 ? `+${fmtInt(d)}` : `${fmtInt(d)}`;
+                        span.title = '30-day review change';
+                        evv.appendChild(span);
+                    }
+                    const subParts = [];
+                    if (book.amazon_star_rating) subParts.push(`${book.amazon_star_rating}\u2605`);
+                    if (book.amazon_price) subParts.push(`$${book.amazon_price}`);
+                    if (book.goodreads_ratings_count != null) subParts.push(`GR ${fmtInt(book.goodreads_ratings_count)}`);
+                    const evs = document.createElement('div');
+                    evs.className = 'metric-sub';
+                    evs.textContent = subParts.length ? subParts.join(' \u00b7 ') : '\u00a0';
+                    revBox.append(evl, evv, evs);
+                    metrics.appendChild(revBox);
+
+                    card.appendChild(metrics);
+
+                    // Sparkline
+                    const spark = buildSparkline(book.books_series || [], color);
+                    if (spark) {
+                        const wrap = document.createElement('div');
+                        wrap.className = 'sparkline-wrap';
+                        wrap.title = 'Books rank (last 90 days, higher = better)';
+                        wrap.appendChild(spark);
+                        card.appendChild(wrap);
+                    }
+                }
+
+                if (book.last_error) {
+                    const err = document.createElement('div');
+                    err.className = 'card-error';
+                    err.textContent = book.last_error;
+                    card.appendChild(err);
+                }
+
+                // Footer links
+                const foot = document.createElement('div');
+                foot.className = 'card-footer';
+                const leftLinks = document.createElement('div');
+                if (book.has_data) {
+                    const dash = document.createElement('a');
+                    dash.href = `${book.slug}/`;
+                    dash.textContent = 'View dashboard \u2192';
+                    leftLinks.appendChild(dash);
+                }
+                const rightLinks = document.createElement('div');
+                rightLinks.style.display = 'flex';
+                rightLinks.style.gap = '10px';
+                if (book.amazon_url) {
+                    const amz = document.createElement('a');
+                    amz.href = book.amazon_url;
+                    amz.target = '_blank';
+                    amz.rel = 'noopener noreferrer';
+                    amz.textContent = 'Amazon \u2197';
+                    rightLinks.appendChild(amz);
+                }
+                if (book.goodreads_url) {
+                    const gr = document.createElement('a');
+                    gr.href = book.goodreads_url;
+                    gr.target = '_blank';
+                    gr.rel = 'noopener noreferrer';
+                    gr.textContent = 'Goodreads \u2197';
+                    rightLinks.appendChild(gr);
+                }
+                foot.append(leftLinks, rightLinks);
+                card.appendChild(foot);
+
+                grid.appendChild(card);
+            });
+        }
+
+        function renderComparison() {
+            const section = document.getElementById('compareSection');
+            const booksWithSeries = (indexData.books || []).filter(b => (b.books_series || []).length >= 2);
+            if (booksWithSeries.length < 2) {
+                section.classList.add('hidden');
+                return;
+            }
+            section.classList.remove('hidden');
+
+            const booksWithPub = booksWithSeries.filter(b => b.pub_date);
+            const alignControls = document.getElementById('alignControls');
+            if (booksWithPub.length >= 2) {
+                alignControls.classList.remove('hidden');
+            } else {
+                alignControls.classList.add('hidden');
+                currentAlign = 'calendar';
+            }
+
+            if (compareChart && typeof compareChart.destroy === 'function') {
+                compareChart.destroy();
+                compareChart = null;
+            }
+
+            const canvas = document.getElementById('compareChart');
+            if (currentAlign === 'pub') {
+                const maxDay = currentRange === 'all' ? Infinity : parseInt(currentRange, 10);
+                const daySet = new Set();
+                const perBook = booksWithPub.map(b => {
+                    const pubMs = parseDateKeyUTC(b.pub_date).getTime();
+                    const map = new Map();
+                    b.books_series.forEach(([d, r]) => {
+                        const offset = Math.round((parseDateKeyUTC(d).getTime() - pubMs) / 86400000);
+                        if (offset <= maxDay) {
+                            map.set(offset, r);
+                            daySet.add(offset);
+                        }
+                    });
+                    return { book: b, map };
+                });
+                const offsets = Array.from(daySet).sort((a, b) => a - b);
+                compareChart = new Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: offsets.map(o => (o >= 0 ? `Day +${o}` : `Day ${o}`)),
+                        datasets: perBook.map(({ book, map }) => {
+                            const colorIdx = (indexData.books || []).findIndex(x => x.slug === book.slug);
+                            const color = PALETTE[Math.max(0, colorIdx) % PALETTE.length];
+                            return {
+                                label: book.display_name,
+                                data: offsets.map(o => map.has(o) ? map.get(o) : null),
+                                borderColor: color,
+                                backgroundColor: 'transparent',
+                                borderWidth: 2,
+                                tension: 0.1,
+                                spanGaps: true,
+                                pointRadius: offsets.length <= 45 ? 2.5 : 0,
+                                pointHoverRadius: 5,
+                            };
+                        })
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: {
+                            y: {
+                                type: 'logarithmic',
+                                reverse: true,
+                                min: 1,
+                                title: { display: true, text: 'Books Rank (higher = better)' },
+                                ticks: { format: { notation: 'compact' } }
+                            },
+                            x: { ticks: { maxTicksLimit: 12 } }
+                        },
+                        plugins: {
+                            legend: { display: true, position: 'bottom' },
+                            tooltip: {
+                                callbacks: {
+                                    label: ctx => `${ctx.dataset.label}: #${fmtInt(ctx.parsed.y)}`
+                                }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
+            // Calendar date alignment
+            let minKey = null, maxKey = null;
+            const maps = booksWithSeries.map(b => {
+                const m = new Map(b.books_series);
+                b.books_series.forEach(([d]) => {
+                    if (!minKey || d < minKey) minKey = d;
+                    if (!maxKey || d > maxKey) maxKey = d;
+                });
+                return { book: b, map: m };
+            });
+
+            if (currentRange !== 'all' && maxKey) {
+                const days = parseInt(currentRange, 10);
+                const cutoff = new Date(parseDateKeyUTC(maxKey).getTime() - (days - 1) * 86400000).toISOString().slice(0, 10);
+                if (cutoff > minKey) minKey = cutoff;
+            }
+
+            const dateKeys = [];
+            let cur = parseDateKeyUTC(minKey);
+            const end = parseDateKeyUTC(maxKey);
+            while (cur.getTime() <= end.getTime()) {
+                dateKeys.push(cur.toISOString().slice(0, 10));
+                cur = new Date(cur.getTime() + 86400000);
+            }
+            const labels = dateKeys.map(k =>
+                parseDateKeyUTC(k).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC' })
+            );
+
+            compareChart = new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: maps.map(({ book, map }) => {
+                        const colorIdx = (indexData.books || []).findIndex(x => x.slug === book.slug);
+                        const color = PALETTE[Math.max(0, colorIdx) % PALETTE.length];
+                        return {
+                            label: book.display_name,
+                            data: dateKeys.map(k => map.has(k) ? map.get(k) : null),
+                            borderColor: color,
+                            backgroundColor: 'transparent',
+                            borderWidth: 2,
+                            tension: 0.1,
+                            spanGaps: true,
+                            pointRadius: dateKeys.length <= 45 ? 2.5 : 0,
+                            pointHoverRadius: 5,
+                        };
+                    })
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: {
+                            type: 'logarithmic',
+                            reverse: true,
+                            min: 1,
+                            title: { display: true, text: 'Books Rank (higher = better)' },
+                            ticks: { format: { notation: 'compact' } }
+                        },
+                        x: { ticks: { maxTicksLimit: 12 } }
+                    },
+                    plugins: {
+                        legend: { display: true, position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.dataset.label}: #${fmtInt(ctx.parsed.y)}`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function bindControls() {
+            const rc = document.getElementById('rangeControls');
+            if (rc) {
+                rc.addEventListener('click', ev => {
+                    const btn = ev.target.closest('.ctrl-btn');
+                    if (!btn) return;
+                    const range = btn.getAttribute('data-range');
+                    if (!range || range === currentRange) return;
+                    currentRange = range;
+                    rc.querySelectorAll('.ctrl-btn').forEach(b => b.classList.toggle('active', b === btn));
+                    renderComparison();
+                });
+            }
+            const ac = document.getElementById('alignControls');
+            if (ac) {
+                ac.addEventListener('click', ev => {
+                    const btn = ev.target.closest('.ctrl-btn');
+                    if (!btn) return;
+                    const align = btn.getAttribute('data-align');
+                    if (!align || align === currentAlign) return;
+                    currentAlign = align;
+                    ac.querySelectorAll('.ctrl-btn').forEach(b => b.classList.toggle('active', b === btn));
+                    renderComparison();
+                });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCards();
+            renderComparison();
+            bindControls();
+        });
+    </script>
+</body>
+</html>
